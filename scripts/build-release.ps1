@@ -12,12 +12,25 @@ $stage = Join-Path $target 'DeepSeekCHAN-win-x64'
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force $stage | Out-Null
 
-dotnet publish $project -c $Configuration -p:Platform=x64 -r win-x64 --self-contained true -o $stage
+# 注意：不要额外传 -r，RID 已在 csproj 的 RuntimeIdentifiers 里；附加 -r 会导致 .xbf / .pri 不进入发布目录。
+dotnet publish $project -c $Configuration -p:Platform=x64 --self-contained true -o $stage
 
 # 开源发布版不包含 O&O 的版权文件
 $oo = Join-Path $stage 'Assets\OODefrag'
 if (Test-Path $oo) {
     Get-ChildItem $oo -File | Where-Object { $_.Extension -in '.exe', '.dll', '.json' -and $_.Name -ne 'README.md' } | Remove-Item -Force
+}
+
+# WinUI 的 .xbf/.pri 不会随 dotnet publish 复制，从 Release 构建输出补齐。
+$buildOut = Join-Path $root "app\bin\$('x64')\Release\net10.0-windows10.0.26100.0\win-x64"
+if (Test-Path $buildOut) {
+    $needed = Get-ChildItem $buildOut -Recurse -File -Include *.xbf,*.pri
+    foreach ($file in $needed) {
+        $relative = $file.FullName.Substring($buildOut.Length + 1)
+        $dest = Join-Path $stage $relative
+        New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null
+        Copy-Item $file.FullName $dest -Force
+    }
 }
 
 $zip = Join-Path $target ('DeepSeekCHAN-win-x64-' + (Get-Date -Format 'yyyyMMdd') + '.zip')
