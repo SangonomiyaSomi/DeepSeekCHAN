@@ -1,0 +1,415 @@
+<Page
+    x:Class="DeepSeekCHAN.Views.DriverPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:drivers="using:DeepSeekCHAN.Views.Drivers"
+    mc:Ignorable="d"
+    NavigationCacheMode="Required">
+
+    <Page.Resources>
+        <Style x:Key="DriverHeaderButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="DriverCheckBoxStyle" TargetType="CheckBox">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Width" Value="20" />
+            <Setter Property="Height" Value="20" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Grid Width="20" Height="20" Background="Transparent">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CombinedStates">
+                                    <VisualState x:Name="UncheckedNormal" />
+                                    <VisualState x:Name="UncheckedPointerOver" />
+                                    <VisualState x:Name="UncheckedPressed" />
+                                    <VisualState x:Name="UncheckedDisabled" />
+                                    <VisualState x:Name="CheckedNormal">
+                                        <VisualState.Setters>
+                                            <Setter Target="Box.Background" Value="#FFE91E63" />
+                                            <Setter Target="Box.BorderBrush" Value="#FFE91E63" />
+                                            <Setter Target="CheckGlyph.Visibility" Value="Visible" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="CheckedPointerOver">
+                                        <VisualState.Setters>
+                                            <Setter Target="Box.Background" Value="#FFE91E63" />
+                                            <Setter Target="Box.BorderBrush" Value="#FFE91E63" />
+                                            <Setter Target="CheckGlyph.Visibility" Value="Visible" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="CheckedPressed">
+                                        <VisualState.Setters>
+                                            <Setter Target="Box.Background" Value="#FFE91E63" />
+                                            <Setter Target="Box.BorderBrush" Value="#FFE91E63" />
+                                            <Setter Target="CheckGlyph.Visibility" Value="Visible" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="CheckedDisabled">
+                                        <VisualState.Setters>
+                                            <Setter Target="Box.Background" Value="#FFE91E63" />
+                                            <Setter Target="Box.BorderBrush" Value="#FFE91E63" />
+                                            <Setter Target="CheckGlyph.Visibility" Value="Visible" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                    <VisualState x:Name="IndeterminateNormal">
+                                        <VisualState.Setters>
+                                            <Setter Target="Box.Background" Value="#FFE91E63" />
+                                            <Setter Target="Box.BorderBrush" Value="#FFE91E63" />
+                                            <Setter Target="CheckGlyph.Visibility" Value="Visible" />
+                                        </VisualState.Setters>
+                                    </VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <Border x:Name="Box" CornerRadius="4" BorderThickness="1"
+                                    BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                    Background="Transparent" />
+                            <FontIcon x:Name="CheckGlyph" Glyph="&#xE73E;" FontSize="11" Foreground="White"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="White" />
+        <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="White" />
+        <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="White" />
+        <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedDisabled" Color="White" />
+        <SolidColorBrush x:Key="CheckBoxForegroundChecked" Color="White" />
+        <SolidColorBrush x:Key="CheckBoxForegroundCheckedPointerOver" Color="White" />
+        <SolidColorBrush x:Key="CheckBoxForegroundCheckedPressed" Color="White" />
+        <SolidColorBrush x:Key="CheckBoxForegroundCheckedDisabled" Color="White" />
+        <Style x:Key="DriverFilterButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons"/>
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <DataTemplate x:Key="DriverHeaderTemplate">
+            <Border Height="30" Background="{ThemeResource LayerFillColorDefaultBrush}" Padding="6,0">
+                <TextBlock Text="{Binding Caption}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate x:Key="DriverRowTemplate">
+            <Grid Height="30" Padding="6,0" ColumnSpacing="0" HorizontalAlignment="Left" Width="{Binding RowWidth}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="30" />
+                    <ColumnDefinition Width="{Binding Layout.InfWidth}" />
+                    <ColumnDefinition Width="{Binding Layout.OemInfWidth}" />
+                    <ColumnDefinition Width="{Binding Layout.ClassWidth}" />
+                    <ColumnDefinition Width="{Binding Layout.ExtensionIdWidth}" />
+                    <ColumnDefinition Width="{Binding Layout.ProviderWidth}" />
+                    <ColumnDefinition Width="{Binding Layout.VersionWidth}" />
+                    <ColumnDefinition Width="{Binding Layout.DateWidth}" />
+                    <ColumnDefinition Width="{Binding Layout.InstallDateWidth}" />
+                    <ColumnDefinition Width="{Binding Layout.SizeWidth}" />
+                    <ColumnDefinition Width="{Binding Layout.SignerWidth}" />
+                    <ColumnDefinition Width="{Binding Layout.DeviceWidth}" />
+                    <ColumnDefinition Width="{Binding Layout.BootCriticalWidth}" />
+                    <ColumnDefinition Width="{Binding Layout.DeviceIdWidth}" />
+                    <ColumnDefinition Width="{Binding Layout.FilesWidth}" />
+                </Grid.ColumnDefinitions>
+                <CheckBox Grid.Column="0" HorizontalAlignment="Center" Style="{StaticResource DriverCheckBoxStyle}"
+                          IsChecked="{Binding IsChecked, Mode=TwoWay}" />
+                <TextBlock Grid.Column="1" Text="{Binding Inf}" Visibility="{Binding Layout.InfVisibility}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Text="{Binding OemInf}" Visibility="{Binding Layout.OemInfVisibility}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="3" Text="{Binding DriverClass}" Visibility="{Binding Layout.ClassVisibility}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="4" Text="{Binding ExtensionId}" Visibility="{Binding Layout.ExtensionIdVisibility}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="5" Text="{Binding Provider}" Visibility="{Binding Layout.ProviderVisibility}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="6" Text="{Binding VersionText}" Visibility="{Binding Layout.VersionVisibility}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="7" Text="{Binding DateText}" Visibility="{Binding Layout.DateVisibility}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="8" Text="{Binding InstallDateText}" Visibility="{Binding Layout.InstallDateVisibility}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="9" Text="{Binding SizeText}" Visibility="{Binding Layout.SizeVisibility}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="10" Text="{Binding Signer}" Visibility="{Binding Layout.SignerVisibility}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="11" Margin="8,0,0,0" Text="{Binding DeviceText}" Visibility="{Binding Layout.DeviceVisibility}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="12" Text="{Binding BootCriticalText}" Visibility="{Binding Layout.BootCriticalVisibility}" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                <TextBlock Grid.Column="13" Text="{Binding DeviceId}" Visibility="{Binding Layout.DeviceIdVisibility}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="14" Text="{Binding FilesText}" Visibility="{Binding Layout.FilesVisibility}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </Grid>
+        </DataTemplate>
+
+        <drivers:DriverRowTemplateSelector x:Key="DriverRowSelector"
+                                           HeaderTemplate="{StaticResource DriverHeaderTemplate}"
+                                           RowTemplate="{StaticResource DriverRowTemplate}" />
+    </Page.Resources>
+
+    <Grid Margin="28,20,28,16" RowSpacing="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Spacing="4">
+            <TextBlock Text="{StaticResource L.Drivers.Title}" Style="{StaticResource PageTitleText}" />
+            <TextBlock Text="{StaticResource L.Drivers.Subtitle}" Style="{StaticResource PageSubtitleText}" />
+            <InfoBar x:Name="AdminBar" IsOpen="False" IsClosable="False" Severity="Warning"
+                     Title="{StaticResource L.Common.Warning}" Message="{StaticResource L.Drivers.AdminRequired}" />
+        </StackPanel>
+
+        <MenuBar Grid.Row="1" HorizontalAlignment="Left">
+            <MenuBarItem Title="{StaticResource L.Drivers.Menu.File}">
+                <MenuFlyoutItem Text="{StaticResource L.Drivers.Menu.ChooseStore}" Click="ChooseStore_Click" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem x:Name="ExportSelectedListItem" Text="{StaticResource L.Drivers.Menu.ExportSelectedList}" Click="ExportSelectedList_Click" />
+                <MenuFlyoutItem x:Name="ExportAllListItem" Text="{StaticResource L.Drivers.Menu.ExportAllList}" Click="ExportAllList_Click" />
+                <MenuFlyoutItem Text="{StaticResource L.Drivers.Menu.ViewLogs}" Click="ViewLogs_Click" />
+                <MenuFlyoutItem x:Name="GhostDevicesItem" Text="{StaticResource L.Drivers.Menu.GhostDevices}" Click="GhostDevices_Click" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem Text="{StaticResource L.Drivers.Menu.Exit}" Click="Exit_Click" />
+            </MenuBarItem>
+            <MenuBarItem Title="{StaticResource L.Drivers.Menu.Options}">
+                <ToggleMenuFlyoutItem x:Name="NativeOption" Text="{StaticResource L.Drivers.Menu.Native}" Click="Backend_Click" Tag="Native" />
+                <ToggleMenuFlyoutItem x:Name="DismOption" Text="{StaticResource L.Drivers.Menu.Dism}" Click="Backend_Click" Tag="Dism" />
+                <ToggleMenuFlyoutItem x:Name="PnpOption" Text="{StaticResource L.Drivers.Menu.Pnp}" Click="Backend_Click" Tag="PnpUtil" />
+                <MenuFlyoutSeparator />
+                <ToggleMenuFlyoutItem x:Name="BootCriticalOption" Text="{StaticResource L.Drivers.Menu.IncludeBootCritical}" Click="BootCritical_Click" />
+                <ToggleMenuFlyoutItem x:Name="WarnUnusedOption" Text="{StaticResource L.Drivers.Menu.WarnUnused}" Click="WarnUnused_Click" />
+                <MenuFlyoutSeparator />
+                <ToggleMenuFlyoutItem x:Name="DetailsOption" Text="{StaticResource L.Drivers.Menu.ShowDetails}" Click="ShowDetails_Click" />
+            </MenuBarItem>
+            <MenuBarItem Title="{StaticResource L.Drivers.Menu.Columns}">
+                <ToggleMenuFlyoutItem x:Name="ColumnOemInfOption" Text="{StaticResource L.Drivers.Columns.OemInf}" Tag="OemInf" Click="Column_Click" />
+                <ToggleMenuFlyoutItem x:Name="ColumnClassOption" Text="{StaticResource L.Drivers.Columns.Class}" Tag="DriverClass" IsChecked="True" Click="Column_Click" />
+                <ToggleMenuFlyoutItem x:Name="ColumnExtensionIdOption" Text="{StaticResource L.Drivers.Columns.ExtensionId}" Tag="ExtensionId" Click="Column_Click" />
+                <ToggleMenuFlyoutItem x:Name="ColumnProviderOption" Text="{StaticResource L.Drivers.Columns.Provider}" Tag="Provider" IsChecked="True" Click="Column_Click" />
+                <ToggleMenuFlyoutItem x:Name="ColumnVersionOption" Text="{StaticResource L.Drivers.Columns.Version}" Tag="Version" IsChecked="True" Click="Column_Click" />
+                <ToggleMenuFlyoutItem x:Name="ColumnDateOption" Text="{StaticResource L.Drivers.Columns.Date}" Tag="Date" IsChecked="True" Click="Column_Click" />
+                <ToggleMenuFlyoutItem x:Name="ColumnInstallDateOption" Text="{StaticResource L.Drivers.Columns.InstallDate}" Tag="InstallDate" Click="Column_Click" />
+                <ToggleMenuFlyoutItem x:Name="ColumnSizeOption" Text="{StaticResource L.Drivers.Columns.Size}" Tag="Size" IsChecked="True" Click="Column_Click" />
+                <ToggleMenuFlyoutItem x:Name="ColumnSignerOption" Text="{StaticResource L.Drivers.Columns.Signer}" Tag="Signer" Click="Column_Click" />
+                <ToggleMenuFlyoutItem x:Name="ColumnDeviceOption" Text="{StaticResource L.Drivers.Columns.Device}" Tag="Device" IsChecked="True" Click="Column_Click" />
+                <ToggleMenuFlyoutItem x:Name="ColumnBootCriticalOption" Text="{StaticResource L.Drivers.Columns.BootCritical}" Tag="BootCritical" Click="Column_Click" />
+                <ToggleMenuFlyoutItem x:Name="ColumnDeviceIdOption" Text="{StaticResource L.Drivers.Columns.DeviceId}" Tag="DeviceId" Click="Column_Click" />
+                <ToggleMenuFlyoutItem x:Name="ColumnFilesOption" Text="{StaticResource L.Drivers.Columns.Files}" Tag="Files" Click="Column_Click" />
+                <MenuFlyoutSeparator/>
+                <MenuFlyoutItem Text="{StaticResource L.Drivers.Columns.AutoFit}" Click="AutoFit_Click" />
+            </MenuBarItem>
+            <MenuBarItem Title="{StaticResource L.Drivers.Menu.Help}">
+                <MenuFlyoutItem Text="{StaticResource L.Drivers.Menu.About}" Click="About_Click" />
+            </MenuBarItem>
+        </MenuBar>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="4" />
+                <ColumnDefinition x:Name="DetailsColumn" Width="300" />
+            </Grid.ColumnDefinitions>
+
+            <Grid Grid.Column="0" RowSpacing="6">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0" ColumnSpacing="6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="170" />
+                        <ColumnDefinition Width="150" />
+                        <ColumnDefinition Width="195" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="SearchBox" PlaceholderText="{StaticResource L.Drivers.SearchPlaceholder}"
+                             TextChanged="SearchBox_TextChanged" />
+                    <ComboBox x:Name="ClassFilter" Grid.Column="1" HorizontalAlignment="Stretch"
+                              PlaceholderText="{StaticResource L.Drivers.Filter.AllClasses}"
+                              SelectionChanged="Filter_Changed" DisplayMemberPath="Display" />
+                    <ComboBox x:Name="DeviceFilter" Grid.Column="2" HorizontalAlignment="Stretch"
+                              PlaceholderText="{StaticResource L.Drivers.Filter.AllDevices}"
+                              SelectionChanged="Filter_Changed" DisplayMemberPath="Display" />
+                    <ComboBox x:Name="GroupFilter" Grid.Column="3" HorizontalAlignment="Stretch"
+                              SelectionChanged="Filter_Changed" DisplayMemberPath="Display" />
+                    <Button x:Name="ClearFilterButton" Grid.Column="4" Content="{StaticResource L.Drivers.Filter.Clear}"
+                            Click="ClearFilter_Click" />
+                    <TextBlock x:Name="CountText" Grid.Column="5" Style="{StaticResource QuietText}" VerticalAlignment="Center" />
+                </Grid>
+
+                <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="32" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                            <Grid x:Name="HeaderGrid" Padding="6,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="30" />
+                                    <ColumnDefinition Width="{x:Bind ColumnLayout.InfWidth, Mode=OneWay}" />
+                                    <ColumnDefinition Width="{x:Bind ColumnLayout.OemInfWidth, Mode=OneWay}" />
+                                    <ColumnDefinition Width="{x:Bind ColumnLayout.ClassWidth, Mode=OneWay}" />
+                                    <ColumnDefinition Width="{x:Bind ColumnLayout.ExtensionIdWidth, Mode=OneWay}" />
+                                    <ColumnDefinition Width="{x:Bind ColumnLayout.ProviderWidth, Mode=OneWay}" />
+                                    <ColumnDefinition Width="{x:Bind ColumnLayout.VersionWidth, Mode=OneWay}" />
+                                    <ColumnDefinition Width="{x:Bind ColumnLayout.DateWidth, Mode=OneWay}" />
+                                    <ColumnDefinition Width="{x:Bind ColumnLayout.InstallDateWidth, Mode=OneWay}" />
+                                    <ColumnDefinition Width="{x:Bind ColumnLayout.SizeWidth, Mode=OneWay}" />
+                                    <ColumnDefinition Width="{x:Bind ColumnLayout.SignerWidth, Mode=OneWay}" />
+                                    <ColumnDefinition Width="{x:Bind ColumnLayout.DeviceWidth, Mode=OneWay}" />
+                                    <ColumnDefinition Width="{x:Bind ColumnLayout.BootCriticalWidth, Mode=OneWay}" />
+                                    <ColumnDefinition Width="{x:Bind ColumnLayout.DeviceIdWidth, Mode=OneWay}" />
+                                    <ColumnDefinition Width="{x:Bind ColumnLayout.FilesWidth, Mode=OneWay}" />
+                                </Grid.ColumnDefinitions>
+                                <Grid x:Name="HeaderInfCell" Grid.Column="1">
+                                    <Button x:Name="HeaderInf" Content="{StaticResource L.Drivers.Columns.Inf}" Tag="Inf" Style="{StaticResource DriverHeaderButtonStyle}" Click="Header_Click" RightTapped="Header_RightTapped" />
+                                </Grid>
+                                <Grid x:Name="HeaderOemInfCell" Grid.Column="2">
+                                    <Button x:Name="HeaderOemInf" Content="{StaticResource L.Drivers.Columns.OemInf}" Tag="OemInf" Style="{StaticResource DriverHeaderButtonStyle}" Click="Header_Click" RightTapped="Header_RightTapped" />
+                                </Grid>
+                                <Grid x:Name="HeaderClassCell" Grid.Column="3">
+                                    <Button x:Name="HeaderClass" Content="{StaticResource L.Drivers.Columns.Class}" Tag="DriverClass" Style="{StaticResource DriverHeaderButtonStyle}" Click="Header_Click" RightTapped="Header_RightTapped" />
+                                </Grid>
+                                <Grid x:Name="HeaderExtensionIdCell" Grid.Column="4">
+                                    <Button x:Name="HeaderExtensionId" Content="{StaticResource L.Drivers.Columns.ExtensionId}" Tag="ExtensionId" Style="{StaticResource DriverHeaderButtonStyle}" Click="Header_Click" RightTapped="Header_RightTapped" />
+                                </Grid>
+                                <Grid x:Name="HeaderProviderCell" Grid.Column="5">
+                                    <Button x:Name="HeaderProvider" Content="{StaticResource L.Drivers.Columns.Provider}" Tag="Provider" Style="{StaticResource DriverHeaderButtonStyle}" Click="Header_Click" RightTapped="Header_RightTapped" />
+                                </Grid>
+                                <Grid x:Name="HeaderVersionCell" Grid.Column="6">
+                                    <Button x:Name="HeaderVersion" Content="{StaticResource L.Drivers.Columns.Version}" Tag="Version" Style="{StaticResource DriverHeaderButtonStyle}" Click="Header_Click" RightTapped="Header_RightTapped" />
+                                </Grid>
+                                <Grid x:Name="HeaderDateCell" Grid.Column="7">
+                                    <Button x:Name="HeaderDate" Content="{StaticResource L.Drivers.Columns.Date}" Tag="Date" Style="{StaticResource DriverHeaderButtonStyle}" HorizontalContentAlignment="Right" Click="Header_Click" RightTapped="Header_RightTapped" />
+                                </Grid>
+                                <Grid x:Name="HeaderInstallDateCell" Grid.Column="8">
+                                    <Button x:Name="HeaderInstallDate" Content="{StaticResource L.Drivers.Columns.InstallDate}" Tag="InstallDate" Style="{StaticResource DriverHeaderButtonStyle}" HorizontalContentAlignment="Right" Click="Header_Click" RightTapped="Header_RightTapped" />
+                                </Grid>
+                                <Grid x:Name="HeaderSizeCell" Grid.Column="9">
+                                    <Button x:Name="HeaderSize" Content="{StaticResource L.Drivers.Columns.Size}" Tag="Size" Style="{StaticResource DriverHeaderButtonStyle}" HorizontalContentAlignment="Right" Click="Header_Click" RightTapped="Header_RightTapped" />
+                                </Grid>
+                                <Grid x:Name="HeaderSignerCell" Grid.Column="10">
+                                    <Button x:Name="HeaderSigner" Content="{StaticResource L.Drivers.Columns.Signer}" Tag="Signer" Style="{StaticResource DriverHeaderButtonStyle}" Click="Header_Click" RightTapped="Header_RightTapped" />
+                                </Grid>
+                                <Grid x:Name="HeaderDeviceCell" Grid.Column="11">
+                                    <Button x:Name="HeaderDevice" Content="{StaticResource L.Drivers.Columns.Device}" Tag="Device" Style="{StaticResource DriverHeaderButtonStyle}" Margin="8,0,0,0" Click="Header_Click" RightTapped="Header_RightTapped" />
+                                </Grid>
+                                <Grid x:Name="HeaderBootCriticalCell" Grid.Column="12">
+                                    <Button x:Name="HeaderBootCritical" Content="{StaticResource L.Drivers.Columns.BootCritical}" Tag="BootCritical" Style="{StaticResource DriverHeaderButtonStyle}" HorizontalContentAlignment="Center" Click="Header_Click" RightTapped="Header_RightTapped" />
+                                </Grid>
+                                <Grid x:Name="HeaderDeviceIdCell" Grid.Column="13">
+                                    <Button x:Name="HeaderDeviceId" Content="{StaticResource L.Drivers.Columns.DeviceId}" Tag="DeviceId" Style="{StaticResource DriverHeaderButtonStyle}" Click="Header_Click" RightTapped="Header_RightTapped" />
+                                </Grid>
+                                <Grid x:Name="HeaderFilesCell" Grid.Column="14">
+                                    <Button x:Name="HeaderFiles" Content="{StaticResource L.Drivers.Columns.Files}" Tag="Files" Style="{StaticResource DriverHeaderButtonStyle}" Click="Header_Click" RightTapped="Header_RightTapped" />
+                                </Grid>
+                            </Grid>
+                        </Border>
+                        <ListView x:Name="DriverList" Grid.Row="1"
+                                  HorizontalContentAlignment="Stretch"
+                                  SelectionMode="Single"
+                                  IsMultiSelectCheckBoxEnabled="False"
+                                  IsItemClickEnabled="False"
+                                  ItemTemplateSelector="{StaticResource DriverRowSelector}"
+                                  SelectionChanged="DriverList_SelectionChanged"
+                                  RightTapped="DriverList_RightTapped">
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem">
+                                    <Setter Property="HorizontalAlignment" Value="Stretch" />
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="Padding" Value="0" />
+                                    <Setter Property="MinHeight" Value="30" />
+                                </Style>
+                            </ListView.ItemContainerStyle>
+                            <ListView.ContextFlyout>
+                                <MenuFlyout x:Name="ListMenu">
+                                    <MenuFlyoutItem Text="{StaticResource L.Drivers.Context.Select}" Click="Select_Click" />
+                                    <MenuFlyoutItem Text="{StaticResource L.Drivers.Context.SelectAll}" Click="SelectAll_Click" />
+                                    <MenuFlyoutItem Text="{StaticResource L.Drivers.Context.Invert}" Click="Invert_Click" />
+                                    <MenuFlyoutItem Text="{StaticResource L.Drivers.Context.SelectOld}" Click="SelectOld_Click" />
+                                    <MenuFlyoutItem Text="{StaticResource L.Drivers.Context.SelectUnused}" Click="SelectUnused_Click" />
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem Text="{StaticResource L.Drivers.Context.DeviceProperties}" Click="DeviceProperties_Click" />
+                                    <MenuFlyoutItem Text="{StaticResource L.Drivers.Context.OpenFolder}" Click="OpenFolder_Click" />
+                                    <MenuFlyoutItem Text="{StaticResource L.Drivers.Context.CopyPath}" Click="CopyPath_Click" />
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem Text="{StaticResource L.Drivers.Context.ExportDriver}" Click="ExportSelected_Click" />
+                                    <MenuFlyoutItem Text="{StaticResource L.Drivers.Context.Delete}" Click="ContextDelete_Click" />
+                                </MenuFlyout>
+                            </ListView.ContextFlyout>
+                        </ListView>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <Thumb Grid.Column="1" Width="4" Opacity="0.01" DragDelta="Splitter_DragDelta" />
+
+            <Grid Grid.Column="2" RowSpacing="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="12">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{StaticResource L.Drivers.Ops.Title}" Style="{StaticResource SectionTitleText}" />
+                        <Button x:Name="RefreshButton" Content="{StaticResource L.Drivers.Ops.Refresh}" HorizontalAlignment="Stretch" Click="Refresh_Click" />
+                        <Button x:Name="AddButton" Content="{StaticResource L.Drivers.Ops.Add}" HorizontalAlignment="Stretch" Click="Add_Click" />
+                        <CheckBox x:Name="InstallCheck" Content="{StaticResource L.Drivers.Ops.Install}" MinWidth="0" />
+                        <Button x:Name="DeleteButton" Content="{StaticResource L.Drivers.Ops.Delete}" HorizontalAlignment="Stretch" Click="Delete_Click" />
+                        <CheckBox x:Name="ForceCheck" Content="{StaticResource L.Drivers.Ops.ForceDelete}" MinWidth="0" />
+                        <Button x:Name="SelectOldButton" Content="{StaticResource L.Drivers.Ops.SelectOld}" HorizontalAlignment="Stretch" Click="SelectOld_Click" />
+                        <Button x:Name="SelectUnusedButton" Content="{StaticResource L.Drivers.Ops.SelectUnused}" HorizontalAlignment="Stretch" Click="SelectUnused_Click" />
+                        <Button x:Name="ExportSelectedButton" Content="{StaticResource L.Drivers.Ops.ExportSelected}" HorizontalAlignment="Stretch" Click="ExportSelected_Click" />
+                        <Button x:Name="ExportAllButton" Content="{StaticResource L.Drivers.Ops.ExportAll}" HorizontalAlignment="Stretch" Click="ExportAll_Click" />
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="12">
+                    <Grid>
+                        <TextBlock x:Name="DetailEmpty" Text="{StaticResource L.Drivers.Details.Empty}" Style="{StaticResource EmptyStateText}" TextWrapping="Wrap" />
+                        <ScrollViewer x:Name="DetailScroll" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="8">
+                                <TextBlock x:Name="DetailTitle" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock x:Name="DetailSubtitle" Style="{StaticResource QuietText}" TextWrapping="Wrap" />
+                                <StackPanel x:Name="DetailTags" Orientation="Horizontal" Spacing="6" />
+                                <TextBlock x:Name="DetailNotes" Style="{StaticResource QuietText}" TextWrapping="Wrap" />
+                                <StackPanel x:Name="DetailFields" Spacing="4" />
+                                <StackPanel x:Name="DetailFolderPanel" Spacing="2">
+                                    <TextBlock Text="{StaticResource L.Drivers.Details.Folder}" Style="{StaticResource ColumnHeaderText}" />
+                                    <HyperlinkButton x:Name="DetailFolderLink" Padding="0" Click="DetailFolder_Click" />
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <Border Grid.Row="3" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                BorderThickness="1" CornerRadius="6" Padding="10,6">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ProgressRing x:Name="BusyRing" Width="16" Height="16" IsActive="False" />
+                <TextBlock x:Name="StatusText" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="StatusCountText" Grid.Column="2" Style="{StaticResource QuietText}" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+    </Grid>
+</Page>

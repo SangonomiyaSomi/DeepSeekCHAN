@@ -1,0 +1,75 @@
+<UserControl
+    x:Class="DeepSeekCHAN.Views.Apps.AppsSettingsView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
+        <StackPanel Spacing="12" MaxWidth="760" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="2">
+                <TextBlock Text="{StaticResource L.Apps.SettingsTitle}" Style="{StaticResource PageTitleText}"/>
+                <TextBlock Text="{StaticResource L.Apps.SettingsSubtitle}" Style="{StaticResource PageSubtitleText}"/>
+            </StackPanel>
+
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="{StaticResource L.Apps.InterfaceSection}" Style="{StaticResource SectionTitleText}"/>
+                    <ToggleSwitch x:Name="FilterPaneSwitch" Header="{StaticResource L.Apps.ShowFilterPane}"/>
+                    <ToggleSwitch x:Name="DetailsPaneSwitch" Header="{StaticResource L.Apps.ShowDetailsPane}"/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="{StaticResource L.Apps.SearchSection}" Style="{StaticResource SectionTitleText}"/>
+                    <ComboBox x:Name="SearchModeBox" Header="{StaticResource L.Apps.DefaultSearchMode}" MinWidth="240">
+                        <ComboBoxItem Content="{StaticResource L.Apps.SearchName}"/>
+                        <ComboBoxItem Content="{StaticResource L.Apps.SearchId}"/>
+                        <ComboBoxItem Content="{StaticResource L.Apps.SearchBoth}"/>
+                    </ComboBox>
+                    <ToggleSwitch x:Name="ExactSwitch" Header="{StaticResource L.Apps.ExactMatch}"/>
+                    <ToggleSwitch x:Name="SimilarSwitch" Header="{StaticResource L.Apps.IncludeSimilar}"/>
+                    <ToggleSwitch x:Name="RealtimeSwitch" Header="{StaticResource L.Apps.RealTimeSearch}"/>
+                    <ToggleSwitch x:Name="CaseSwitch" Header="{StaticResource L.Apps.CaseSensitive}"/>
+                    <ToggleSwitch x:Name="IgnoreSpecialSwitch" Header="{StaticResource L.Apps.IgnoreSpecialChars}"/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="{StaticResource L.Apps.InstallSection}" Style="{StaticResource SectionTitleText}"/>
+                    <ToggleSwitch x:Name="AdminSwitch" Header="{StaticResource L.Apps.RunAsAdmin}"/>
+                    <ToggleSwitch x:Name="SkipHashSwitch" Header="{StaticResource L.Apps.SkipHashCheck}"/>
+                    <ToggleSwitch x:Name="PreReleaseSwitch" Header="{StaticResource L.Apps.PreRelease}"/>
+                    <ToggleSwitch x:Name="UninstallPreviousSwitch" Header="{StaticResource L.Apps.UninstallPreviousVersions}"/>
+                    <ComboBox x:Name="ArchitectureBox" Header="{StaticResource L.Apps.Architecture}" MinWidth="240">
+                        <ComboBoxItem Content="{StaticResource L.Apps.ArchitectureAuto}"/>
+                        <ComboBoxItem Content="{StaticResource L.Apps.ArchitectureX64}"/>
+                        <ComboBoxItem Content="{StaticResource L.Apps.ArchitectureX86}"/>
+                        <ComboBoxItem Content="{StaticResource L.Apps.ArchitectureArm64}"/>
+                    </ComboBox>
+                    <ComboBox x:Name="ScopeBox" Header="{StaticResource L.Apps.InstallScope}" MinWidth="240">
+                        <ComboBoxItem Content="{StaticResource L.Apps.ScopeAuto}"/>
+                        <ComboBoxItem Content="{StaticResource L.Apps.ScopeUser}"/>
+                        <ComboBoxItem Content="{StaticResource L.Apps.ScopeMachine}"/>
+                    </ComboBox>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="{StaticResource L.Apps.UninstallSection}" Style="{StaticResource SectionTitleText}"/>
+                    <ToggleSwitch x:Name="ScanResidueSwitch" Header="{StaticResource L.Apps.ScanResidue}"/>
+                    <ToggleSwitch x:Name="SelectFolderSwitch" Header="{StaticResource L.Apps.SelectFolderResidue}"/>
+                    <ToggleSwitch x:Name="SelectRegistrySwitch" Header="{StaticResource L.Apps.SelectRegistryResidue}"/>
+                    <ToggleSwitch x:Name="InteractiveSwitch" Header="{StaticResource L.Apps.InteractiveInstall}"/>
+                    <ToggleSwitch x:Name="RemoveDataSwitch" Header="{StaticResource L.Apps.RemoveData}"/>
+                </StackPanel>
+            </Border>
+
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="{StaticResource L.Apps.SaveSettings}" Click="Save_Click" Style="{StaticResource AccentButtonStyle}"/>
+                <Button Content="{StaticResource L.Apps.ResetSettings}" Click="Reset_Click"/>
+            </StackPanel>
+            <TextBlock x:Name="StatusText" Style="{StaticResource QuietText}"/>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -1,0 +1,274 @@
+<Page
+    x:Class="DeepSeekCHAN.Views.AdvancedRunPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <ScrollViewer Grid.Row="0" Padding="28,20,28,24" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="14" MaxWidth="1000" HorizontalAlignment="Left">
+
+                <StackPanel Spacing="2">
+                    <TextBlock Text="{StaticResource L.AdvancedRun.Title}" Style="{StaticResource PageTitleText}"/>
+                    <TextBlock Text="{StaticResource L.AdvancedRun.Subtitle}" Style="{StaticResource PageSubtitleText}"/>
+                </StackPanel>
+
+                <!-- 运行目标 -->
+                <Border Style="{StaticResource CardBorder}">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="{StaticResource L.AdvancedRun.SectionTarget}" Style="{StaticResource SectionTitleText}"/>
+
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="RunModeBox" Header="{StaticResource L.AdvancedRun.RunMode}"
+                                      HorizontalAlignment="Stretch" SelectionChanged="Mode_Changed"/>
+                            <ComboBox x:Name="CommandWindowBox" Grid.Column="1"
+                                      Header="{StaticResource L.AdvancedRun.CommandWindow}"
+                                      HorizontalAlignment="Stretch"/>
+                        </Grid>
+
+                        <StackPanel x:Name="ExeRow" Spacing="4">
+                            <TextBlock Text="{StaticResource L.AdvancedRun.Target.Exe}" Style="{StaticResource ColumnHeaderText}"/>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="ProgramBox" PlaceholderText="{StaticResource L.AdvancedRun.Placeholder.Exe}"/>
+                                <Button x:Name="ProgramBrowseButton" Grid.Column="1" Content="{StaticResource L.Common.Browse}"
+                                        Click="BrowseProgram_Click" VerticalAlignment="Bottom"/>
+                            </Grid>
+                        </StackPanel>
+
+                        <StackPanel x:Name="CommandRow" Spacing="4" Visibility="Collapsed">
+                            <TextBlock x:Name="CommandLabel" Style="{StaticResource ColumnHeaderText}"/>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="CommandBox"/>
+                                <Button x:Name="CommandBrowseButton" Grid.Column="1" Content="{StaticResource L.Common.Browse}"
+                                        Click="BrowseCommand_Click" VerticalAlignment="Bottom"/>
+                                <Button x:Name="CommandBrowseFolderButton" Grid.Column="2" Content="{StaticResource L.AdvancedRun.BrowseFolder}"
+                                        Click="BrowseCommandFolder_Click" VerticalAlignment="Bottom" Visibility="Collapsed"/>
+                            </Grid>
+                            <TextBlock x:Name="CommandHint" Style="{StaticResource QuietText}" TextWrapping="Wrap"/>
+                        </StackPanel>
+
+                        <StackPanel x:Name="ShellActionPanel" Spacing="4" Visibility="Collapsed">
+                            <TextBox x:Name="ShellActionBox" Header="{StaticResource L.AdvancedRun.ShellAction}"
+                                     PlaceholderText="{StaticResource L.AdvancedRun.ShellActionPlaceholder}"/>
+                            <TextBlock Text="{StaticResource L.AdvancedRun.ShellActionHint}" Style="{StaticResource QuietText}" TextWrapping="Wrap"/>
+                        </StackPanel>
+
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="StartDirectoryBox" Header="{StaticResource L.AdvancedRun.WorkingDir}"
+                                     PlaceholderText="{StaticResource L.AdvancedRun.StartDirectoryPlaceholder}"/>
+                            <Button Grid.Column="1" Content="{StaticResource L.Common.Browse}" Click="BrowseWorkDir_Click"
+                                    VerticalAlignment="Bottom"/>
+                        </Grid>
+
+                        <StackPanel Spacing="6">
+                            <CheckBox x:Name="SearchPathCheck" Content="{StaticResource L.AdvancedRun.UseSearchPath}"/>
+                            <CheckBox x:Name="ParseVarsCheck" Content="{StaticResource L.AdvancedRun.ParseVarCommandLine}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- 进程与权限 -->
+                <Border Style="{StaticResource CardBorder}">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="{StaticResource L.AdvancedRun.SectionIdentity}" Style="{StaticResource SectionTitleText}"/>
+
+                        <ComboBox x:Name="RunAsBox" Header="{StaticResource L.AdvancedRun.RunAs}"
+                                  HorizontalAlignment="Stretch" SelectionChanged="RunAs_Changed"/>
+
+                        <StackPanel x:Name="ProcessPanel" Spacing="4" Visibility="Collapsed">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="ProcessBox" Header="{StaticResource L.AdvancedRun.ProcessName}"
+                                         PlaceholderText="{StaticResource L.AdvancedRun.ProcessPlaceholder}"/>
+                                <Button Grid.Column="1" Content="{StaticResource L.AdvancedRun.PickProcess}"
+                                        Click="PickProcess_Click" VerticalAlignment="Bottom"/>
+                            </Grid>
+                            <TextBlock x:Name="ProcessHint" Style="{StaticResource QuietText}" TextWrapping="Wrap"/>
+                        </StackPanel>
+
+                        <Grid x:Name="CredentialPanel" ColumnSpacing="12" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="CredentialUserBox" Header="{StaticResource L.AdvancedRun.UserName}"/>
+                            <TextBox x:Name="CredentialDomainBox" Grid.Column="1" Header="{StaticResource L.AdvancedRun.Domain}"/>
+                            <PasswordBox x:Name="CredentialPasswordBox" Grid.Column="2" Header="{StaticResource L.AdvancedRun.Password}"/>
+                        </Grid>
+
+                        <TextBlock x:Name="PasswordHint" Text="{StaticResource L.AdvancedRun.PasswordHint}"
+                                   Style="{StaticResource QuietText}" TextWrapping="Wrap" Visibility="Collapsed"/>
+
+                        <StackPanel x:Name="OtherUserPanel" Spacing="4" Visibility="Collapsed">
+                            <TextBox x:Name="OtherUserBox" Header="{StaticResource L.AdvancedRun.UserName}"/>
+                            <TextBlock Text="{StaticResource L.AdvancedRun.OtherLoggedInHint}" Style="{StaticResource QuietText}" TextWrapping="Wrap"/>
+                        </StackPanel>
+
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="PriorityBox" Header="{StaticResource L.AdvancedRun.Priority}" HorizontalAlignment="Stretch"/>
+                            <ComboBox x:Name="WindowStateBox" Grid.Column="1" Header="{StaticResource L.AdvancedRun.WindowState}" HorizontalAlignment="Stretch"/>
+                        </Grid>
+
+                        <StackPanel Spacing="6">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <CheckBox x:Name="PositionCheck" Content="{StaticResource L.AdvancedRun.UseWindowPosition}"
+                                          Checked="Position_Changed" Unchecked="Position_Changed"/>
+                                <TextBox x:Name="PositionBox" Width="160" PlaceholderText="20,20" IsEnabled="False"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <CheckBox x:Name="SizeCheck" Content="{StaticResource L.AdvancedRun.UseWindowSize}"
+                                          Checked="Size_Changed" Unchecked="Size_Changed"/>
+                                <TextBox x:Name="SizeBox" Width="160" PlaceholderText="640,400" IsEnabled="False"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <CheckBox x:Name="AffinityCheck" Content="{StaticResource L.AdvancedRun.UseAffinity}"
+                                          Checked="Affinity_Changed" Unchecked="Affinity_Changed"/>
+                                <TextBox x:Name="AffinityBox" Width="220" PlaceholderText="0 1 2" IsEnabled="False"/>
+                                <TextBlock Text="{StaticResource L.AdvancedRun.AffinityHint}" Style="{StaticResource QuietText}"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <CheckBox x:Name="WaitProcessCheck" Content="{StaticResource L.AdvancedRun.WaitProcess}"/>
+                        <TextBlock Text="{StaticResource L.AdvancedRun.WaitProcessHint}" Style="{StaticResource QuietText}" TextWrapping="Wrap"/>
+
+                        <StackPanel Spacing="6">
+                            <CheckBox x:Name="RemoteCheck" Content="{StaticResource L.AdvancedRun.Remote}" IsEnabled="False"
+                                      Checked="Remote_Changed" Unchecked="Remote_Changed"/>
+                            <TextBox x:Name="ComputerBox" Header="{StaticResource L.AdvancedRun.ComputerName}"
+                                     PlaceholderText="{StaticResource L.AdvancedRun.ComputerPlaceholder}" IsEnabled="False"/>
+                            <TextBlock Text="{StaticResource L.AdvancedRun.RemoteHint}" Style="{StaticResource QuietText}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- 兼容性 -->
+                <Border Style="{StaticResource CardBorder}">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="{StaticResource L.AdvancedRun.SectionCompat}" Style="{StaticResource SectionTitleText}"/>
+
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="2*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="CompatModeBox" Header="{StaticResource L.AdvancedRun.CompatMode}" HorizontalAlignment="Stretch"/>
+                            <ComboBox x:Name="ColorModeBox" Grid.Column="1" Header="{StaticResource L.AdvancedRun.ColorMode}" HorizontalAlignment="Stretch"/>
+                        </Grid>
+
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="2*"/>
+                                <ColumnDefinition Width="2*"/>
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="HighDpiBox" Header="{StaticResource L.AdvancedRun.HighDpi}" HorizontalAlignment="Stretch"/>
+                            <Grid Grid.Column="1" ColumnSpacing="12" RowSpacing="6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <CheckBox x:Name="ThemeCheck" Content="{StaticResource L.AdvancedRun.DisableVisualThemes}"/>
+                                <CheckBox x:Name="DesktopCompCheck" Grid.Column="1" Content="{StaticResource L.AdvancedRun.DisableDesktopComp}"/>
+                                <CheckBox x:Name="Compat640Check" Grid.Row="1" Content="{StaticResource L.AdvancedRun.Compat640}"/>
+                                <CheckBox x:Name="FullScreenOptCheck" Grid.Row="1" Grid.Column="1" Content="{StaticResource L.AdvancedRun.DisableFullScreenOpt}"/>
+                            </Grid>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 环境变量 -->
+                <Border Style="{StaticResource CardBorder}">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="{StaticResource L.AdvancedRun.SectionEnv}" Style="{StaticResource SectionTitleText}"/>
+
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="EnvModeBox" Header="{StaticResource L.AdvancedRun.EnvMode}"
+                                      HorizontalAlignment="Stretch" SelectionChanged="EnvMode_Changed"/>
+                            <Button x:Name="FillEnvButton" Grid.Column="1" Content="{StaticResource L.AdvancedRun.FillEnvironment}"
+                                    Click="FillEnvironment_Click" VerticalAlignment="Bottom"/>
+                        </Grid>
+
+                        <TextBox x:Name="EnvBox" AcceptsReturn="True" TextWrapping="Wrap" Height="170"
+                                 PlaceholderText="{StaticResource L.AdvancedRun.EnvPlaceholder}"
+                                 FontFamily="Consolas" FontSize="12" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 IsEnabled="False"/>
+                        <TextBlock Text="{StaticResource L.AdvancedRun.EnvHint}" Style="{StaticResource QuietText}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- 固定操作栏：只保留载入配置 / 保存配置 / 运行，按需求去掉了关于、右键菜单、关闭 -->
+        <Border Grid.Row="1" Background="{ThemeResource LayerFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0"
+                Padding="28,10,28,12">
+            <StackPanel Spacing="8" MaxWidth="1000" HorizontalAlignment="Left">
+                <InfoBar x:Name="StatusBar" IsOpen="False" IsClosable="True"/>
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Grid ColumnSpacing="8" VerticalAlignment="Center">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <ProgressRing x:Name="RunProgress" Width="16" Height="16" IsActive="False" Visibility="Collapsed"/>
+                        <TextBlock x:Name="StatusText" Grid.Column="1" Text="{StaticResource L.Common.Ready}"
+                                   Style="{StaticResource QuietText}" TextTrimming="CharacterEllipsis"/>
+                    </Grid>
+
+                    <Button x:Name="LoadConfigButton" Grid.Column="1" Content="{StaticResource L.AdvancedRun.LoadConfig}" Click="LoadConfig_Click"/>
+                    <Button x:Name="SaveConfigButton" Grid.Column="2" Content="{StaticResource L.AdvancedRun.SaveConfig}" Click="SaveConfig_Click"/>
+                    <Button x:Name="RunButton" Grid.Column="3" Style="{StaticResource AccentButtonStyle}" Click="Run_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE768;" FontSize="14"/>
+                            <TextBlock Text="{StaticResource L.AdvancedRun.Launch}"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Page>

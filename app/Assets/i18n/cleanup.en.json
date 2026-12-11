@@ -1,0 +1,234 @@
+{
+  "groups": {
+    "系统垃圾": "System junk",
+    "程序垃圾": "Application junk",
+    "缓存/临时文件": "Cache and temporary files",
+    "驱动程序临时文件": "Driver temporary files",
+    "专家模式条目": "Expert-mode entries",
+    "其他": "Other"
+  },
+  "items": {
+    "以前的 Windows 系统": {
+      "name": "Previous Windows installation",
+      "description": "System backup left behind after an upgrade or restore.",
+      "warning": "You will not be able to roll back to the previously installed system."
+    },
+    "被取代的 WinSxS 组件": {
+      "name": "Superseded WinSxS components",
+      "description": "Removes superseded components and reduces the size of the component store."
+    },
+    "Windows 报告": {
+      "name": "Windows reports",
+      "description": "When a program hits a problem, Windows leaves a stability report here; cleaning them regularly is recommended."
+    },
+    "Windows 事件": {
+      "name": "Windows events",
+      "description": "Events generated while Windows runs."
+    },
+    "Windows 日志": {
+      "name": "Windows logs",
+      "description": "Logs generated while Windows runs."
+    },
+    "系统以及程序崩溃 dmp 文件": {
+      "name": "System and crash dump files",
+      "description": "DMP files created when the system bug-checks or an application crashes."
+    },
+    "Windows Defender 保护历史记录": {
+      "name": "Windows Defender protection history",
+      "description": "Stores detection, quarantine and controlled folder access logs; too many entries make the protection history page crash.",
+      "warning": "Quarantined files cannot be restored after cleaning."
+    },
+    "Windows 更新安装记录": {
+      "name": "Windows Update install history",
+      "description": "Records kept after updates are installed with Windows Update.",
+      "warning": "The update history will be cleared."
+    },
+    "损坏的 Appx": {
+      "name": "Broken Appx packages",
+      "description": "Cleans broken Appx packages, for example the leftovers that appear when the Visual Studio XAML designer forcibly deletes temporary designer apps."
+    },
+    "过期 Appx 应用": {
+      "name": "Outdated Appx packages",
+      "description": "Appx upgrades leave older versions behind; this removes those unused old versions.",
+      "warning": "A few users reported Appx apps failing to start afterwards and needing a reinstall."
+    },
+    "系统还原点": {
+      "name": "System restore points",
+      "description": "Deletes all restore points, then creates a new one (when System Restore is enabled).",
+      "warning": "Restore points created earlier become unusable; do not use this option if you need them."
+    },
+    "以前的 Dism++ 组件": {
+      "name": "Previous Dism++ components",
+      "description": "Files used by earlier versions of Dism++."
+    },
+    "微软系安软无用文件": {
+      "name": "Unused Microsoft security files",
+      "description": "Cleans unused files of Microsoft security products such as Defender, MSE and SCEP."
+    },
+    "Visual Studio 日志": {
+      "name": "Visual Studio logs",
+      "description": "Logs produced while Visual Studio runs."
+    },
+    "Office 365/2016 安装源": {
+      "name": "Office 365/2016 install source",
+      "description": "Install source left after installing Office 365/2016.",
+      "warning": "Cleaning may prevent Office from uninstalling normally."
+    },
+    "Windows 预读取文件": {
+      "name": "Windows prefetch files",
+      "description": "Speeds up the next launch of programs; frequent cleaning is not recommended."
+    },
+    "传递优化缓存": {
+      "name": "Delivery Optimization cache",
+      "description": "Cache files created by the Delivery Optimization service when downloading Windows updates and UWP apps."
+    },
+    "Windows 下载缓存": {
+      "name": "Windows download cache",
+      "description": "Temporary packages Windows leaves here when downloading updates and updating Metro apps."
+    },
+    "Windows 临时安装文件": {
+      "name": "Windows temporary install files",
+      "description": "Temporary install files left after an upgrade or restore; safe to delete when no upgrade or restore is running."
+    },
+    "WinSxS 临时文件": {
+      "name": "WinSxS temporary files",
+      "description": "Temporary files created inside WinSxS during updates."
+    },
+    "Package Cache 目录": {
+      "name": "Package Cache folder",
+      "description": "Holds the install sources of WIX-based installers.",
+      "warning": "WIX-based installers such as Visual Studio can still uninstall, but upgrading, repairing or adding components needs network access or an install image."
+    },
+    "Microsoft .NET 安装缓存": {
+      "name": "Microsoft .NET install cache",
+      "description": "Install cache left after installing Microsoft .NET patches.",
+      "warning": "Newly added entry; may cause unexpected problems."
+    },
+    "NET 程序集缓存": {
+      "name": ".NET assembly cache",
+      "description": "Machine-code cache produced while .NET programs run; frequent cleaning is not recommended."
+    },
+    "NuGet 包缓存": {
+      "name": "NuGet package cache",
+      "description": "Cache created when .NET apps that reference NuGet packages are built in Visual Studio (especially WinUI 3 apps).",
+      "warning": "Builds fail unless \"Allow NuGet to download missing packages\" is enabled in Visual Studio options."
+    },
+    "缩略图缓存": {
+      "name": "Thumbnail cache"
+    },
+    "WinINet 网页缓存": {
+      "name": "WinINet web cache",
+      "description": "Cleans the web cache of Windows network components (IE, Edge) for every user account and app container (default folders only)."
+    },
+    "WinINet Cookies": {
+      "name": "WinINet cookies",
+      "description": "Cleans cookies of Windows network components (IE, Edge) for every user account and app container (default folders only)."
+    },
+    "Microsoft SQL Server 更新缓存": {
+      "name": "Microsoft SQL Server update cache",
+      "description": "Install cache left after installing Microsoft SQL Server patches.",
+      "warning": "Newly added entry; may cause unexpected problems."
+    },
+    "新版 Visual Studio 安装源缓存": {
+      "name": "Visual Studio 2017+ install source cache",
+      "description": "Cleans the install sources of Visual Studio 2017 and later.",
+      "warning": "Upgrading, repairing, adding components or uninstalling Visual Studio 2017+ will need network access afterwards."
+    },
+    "Visual Studio 智能跟踪": {
+      "name": "Visual Studio IntelliTrace cache",
+      "description": "IntelliTrace cache left while debugging in Visual Studio."
+    },
+    "PDB 缓存文件": {
+      "name": "PDB symbol cache",
+      "description": "Symbol cache created while debugging; frequent cleaning is not recommended."
+    },
+    "Terminal Server Client 缓存": {
+      "name": "Terminal Server Client cache",
+      "description": "Cache files produced while Terminal Server Client runs."
+    },
+    "临时文件": {
+      "name": "Temporary files",
+      "description": "Temporary files created by programs for a specific user."
+    },
+    "腾讯相关软件下载目录": {
+      "name": "Tencent software download folder",
+      "description": "Tencent applications leave update leftovers here."
+    },
+    "QQ 临时数据": {
+      "name": "QQ temporary data",
+      "description": "Temporary files and logs produced by QQ; chat history is unaffected, cleaning regularly is recommended."
+    },
+    "Adobe Acrobat 安装源缓存": {
+      "name": "Adobe Acrobat install cache",
+      "description": "Install cache left after installing Adobe Acrobat.",
+      "warning": "Deleting it may prevent Adobe Acrobat from uninstalling normally."
+    },
+    "Java 安装源缓存": {
+      "name": "Java install source cache",
+      "description": "Install source cache left after installing Java.",
+      "warning": "May affect uninstalling Java."
+    },
+    "IDM 临时文件": {
+      "name": "IDM temporary files",
+      "description": "Temporary download files of Internet Download Manager.",
+      "warning": "Downloads in progress may have to restart."
+    },
+    "WebPI 缓存": {
+      "name": "WebPI cache",
+      "description": "Cache of the Web Platform Installer."
+    },
+    "常见的驱动临时解压目录": {
+      "name": "Common driver temp folders",
+      "description": "Extraction folders left when Intel, AMD and NVIDIA drivers are installed."
+    },
+    "Intel 驱动安装源缓存": {
+      "name": "Intel driver install cache",
+      "description": "Install source cache left after installing Intel drivers.",
+      "warning": "May affect uninstalling Intel drivers."
+    },
+    "Nvidia 驱动安装包": {
+      "name": "NVIDIA driver installers",
+      "description": "Installers produced when NVIDIA GeForce Experience updates the driver.",
+      "warning": "May affect uninstalling NVIDIA drivers."
+    },
+    "Nvidia 驱动安装源缓存": {
+      "name": "NVIDIA driver install cache",
+      "description": "Install source cache left after installing NVIDIA drivers.",
+      "warning": "May affect uninstalling NVIDIA drivers."
+    },
+    "Realtek 声卡驱动安装源缓存": {
+      "name": "Realtek audio driver install cache",
+      "description": "Install source cache left after installing Realtek audio drivers.",
+      "warning": "May affect uninstalling the Realtek audio driver."
+    },
+    "Installer 目录": {
+      "name": "Installer folder",
+      "description": "Cleans superseded MSP patches and reduces the size of the Installer folder.",
+      "warning": "Experimental. Superseded MSP updates can no longer be uninstalled; do not use this option if you need to uninstall updates."
+    },
+    "Installer 基线缓存": {
+      "name": "Installer baseline cache",
+      "description": "Cache produced by installers that use Installer technology.",
+      "warning": "Uninstalling applications such as Office or Visual Studio may require an install package."
+    },
+    "系统自带 Appx 应用": {
+      "name": "Built-in Appx packages",
+      "description": "Removes every built-in Appx package; they can be downloaded again from the Microsoft Store."
+    },
+    "CompactOs（较慢）": {
+      "name": "CompactOS (slower)",
+      "description": "Huffman-compresses read-only files and shrinks the system noticeably without hurting performance. Many thanks to the miners and to everyone on the Compact team.",
+      "warning": "Some programs may misbehave or the system may not boot; if problems appear, use Restore > Undo Compact from PE."
+    },
+    "硬链接合并（较慢）": {
+      "name": "Hard-link merge (slower)",
+      "description": "Merges files with identical content by using NTFS hard links.",
+      "warning": "Some features may stop working after files are hard-link merged."
+    },
+    "硬链接备份": {
+      "name": "Hard-link backup",
+      "description": "Backup files left by the hard-link merge feature.",
+      "warning": "Make sure the system works after the merge; deleting this file makes the merge irreversible."
+    }
+  }
+}
