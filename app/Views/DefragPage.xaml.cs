@@ -185,11 +185,13 @@ public sealed partial class DefragPage : Page
         if (row is null || method is null || _busy) return;
         _busy = true;
         _cts = new CancellationTokenSource();
+        // 必须在 UI 线程先取出 DispatcherQueue；后台线程访问 Page.DispatcherQueue 会抛 0x8001010E。
+        var dispatcher = DispatcherQueue;
         SetBusy(true);
         PauseButton.IsEnabled = true;
         StopButton.IsEnabled = true;
         PauseButton.Content = Loc.Get("L.Defrag.Pause");
-        StartLiveMap();
+        StartLiveMap(row.Drive);
         row.Action = Loc.Get("L.Defrag.Running");
         row.Status = Loc.Get("L.Defrag.Running");
         Progress.IsIndeterminate = true;
@@ -199,8 +201,23 @@ public sealed partial class DefragPage : Page
         {
             await DefragService.RunAsync(row, SelectedEngine, method.Info,
                 new Progress<DefragProgress>(SetProgress),
-                // 引擎在后台线程写日志，AppendLog 会碰 XAML，必须切回 UI 线程，否则 0x8001010E。
-                line => DispatcherQueue.TryEnqueue(() => AppendLog(line)), _cts.Token);
+                // 引擎在后台线程写日志；用提前捕获的 DispatcherQueue 切回 UI 线程。
+                line => dispatcher.TryEnqueue(() =>
+                {
+                    try
+                    {
+                        AppendLog(line);
+                        if (ExtractPath(line) is { } path)
+                        {
+                            row.CurrentFile = path;
+                            StatusText.Text = path;
+                        }
+                    }
+                    catch
+                    {
+                        // 日志/状态更新失败不影响正在运行的引擎。
+                    }
+                }), _cts.Token);
             row.Action = Loc.Get("L.Defrag.Ready");
             row.Status = Loc.Get("L.Defrag.Completed");
             StatusText.Text = Loc.Get("L.Defrag.Completed");
@@ -235,9 +252,20 @@ public sealed partial class DefragPage : Page
     }
 
     /// <summary>整理过程中每 1.5 秒按引擎的实时位图重画一次簇图。</summary>
-    private void StartLiveMap()
+    /// <summary>从 O&amp;O / defrag.exe 的日志里识别当前文件路径（形如 C:\Windows\System32\x.dll）。</summary>
+    private static string? ExtractPath(string line)
     {
-        _liveTimer ??= new Microsoft.UI.Xaml.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
+        if (string.IsNullOrWhiteSpace(line) || line.Length > 300) return null;
+        if (line.StartsWith("Error:", StringComparison.OrdinalIgnoreCase)) return null;
+        if (line.StartsWith("O&O ", StringComparison.OrdinalIgnoreCase)) return null;
+        if (!line.Contains(":\\", StringComparison.Ordinal) && !line.Contains(":/", StringComparison.Ordinal)) return null;
+        return line.Trim();
+    }
+
+    private void StartLiveMap(string drive)
+    {
+        _liveDrive = drive;
+        _liveTimer ??= new Microsoft.UI.Xaml.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2000) };
         _liveTimer.Tick -= LiveTimer_Tick;
         _liveTimer.Tick += LiveTimer_Tick;
         _liveTimer.Start();
@@ -245,10 +273,13 @@ public sealed partial class DefragPage : Page
 
     private void StopLiveMap() => _liveTimer?.Stop();
 
+    private string? _liveDrive;
+
     private void LiveTimer_Tick(object? sender, object e)
     {
         if (!DefragService.IsRunning) return;
-        var map = DefragService.TryGetLiveMap();
+        // 自研引擎有内存位图；Windows / O&O 引擎改为读卷位图（只画已用/空闲/混合）。
+        var map = DefragService.TryGetLiveMap() ?? DefragService.TryGetBitmapMap(_liveDrive ?? SelectedVolume?.Drive ?? string.Empty);
         if (map is not null) DrawClusterMap(map);
     }
 

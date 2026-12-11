@@ -17,6 +17,27 @@ public static class DefragService
     /// <summary>整理过程中按当前位图生成的实时簇图（只区分已分配/空闲/混合）。</summary>
     public static ClusterMapInfo? TryGetLiveMap() => DefragEngine.Current?.SnapshotMap();
 
+    /// <summary>不解析 $MFT、只按卷位图重画的「实时簇图」，供 Windows / O&O 引擎运行期间使用。</summary>
+    public static ClusterMapInfo? TryGetBitmapMap(string drive)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(drive)) return null;
+            var letter = char.ToUpperInvariant(drive[0]);
+            using var volume = Services.Defrag.Engine.NtfsVolumeAccess.OpenVolume(letter, write: false);
+            if (volume.IsInvalid) return null;
+            var boot = Services.Defrag.Engine.NtfsVolumeAccess.ReadBoot(volume);
+            if (!boot.IsNtfs) return null;
+            var bitmap = Services.Defrag.Engine.NtfsVolumeAccess.ReadBitmap(volume, boot);
+            if (bitmap is null || bitmap.Bits.Length == 0) return null;
+            return NtfsClusterMapBuilder.BuildLiveBitmap(bitmap.Bits, boot.TotalClusters, boot.ClusterSize);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     /// <summary>整理结束后重建完整簇图（含页面文件、压缩、MFT 等分类）。</summary>
     public static Task<ClusterMapInfo?> BuildMapAsync(string drive, IProgress<DefragProgress>? progress, CancellationToken cancellationToken) =>
         Task.Run(() => NtfsClusterMapBuilder.Build(drive, progress, cancellationToken), cancellationToken);
