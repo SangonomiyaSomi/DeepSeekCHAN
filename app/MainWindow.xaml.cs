@@ -23,6 +23,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Services.UiThread.Queue = DispatcherQueue;
         Title = "DeepSeekCHAN";
         ToolTipService.SetToolTip(this.MinimizeButton, Loc.Get("L.Common.Minimize"));
         ToolTipService.SetToolTip(this.MaximizeButton, Loc.Get("L.Common.Maximize"));

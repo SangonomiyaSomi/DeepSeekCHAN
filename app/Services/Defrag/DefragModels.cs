@@ -63,7 +63,26 @@ public sealed class DefragVolumeRow : INotifyPropertyChanged
     {
         if (EqualityComparer<T>.Default.Equals(field, value)) return;
         field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+        // 字段本身可以直接写；但 PropertyChanged 必须回到 UI 线程，
+        // 否则 WinRT 创建 PropertyChangedEventArgs 会抛 0x8001010E（后台线程改 row.Status 就会踩到）。
+        if (Services.UiThread.HasAccess)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+            return;
+        }
+
+        Services.UiThread.Post(() =>
+        {
+            try
+            {
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+            }
+            catch
+            {
+                // 窗口已关闭等情况下忽略。
+            }
+        });
     }
 }
 

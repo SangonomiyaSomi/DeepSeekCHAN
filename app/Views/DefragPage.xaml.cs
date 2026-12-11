@@ -16,6 +16,7 @@ public sealed partial class DefragPage : Page
     private readonly ObservableCollection<DefragVolumeRow> _volumes = new();
     private CancellationTokenSource? _cts;
     private Microsoft.UI.Xaml.DispatcherTimer? _liveTimer;
+    private Microsoft.UI.Dispatching.DispatcherQueue? _queue;
     private bool _busy;
     private bool _loaded;
 
@@ -185,8 +186,9 @@ public sealed partial class DefragPage : Page
         if (row is null || method is null || _busy) return;
         _busy = true;
         _cts = new CancellationTokenSource();
-        // 必须在 UI 线程先取出 DispatcherQueue；后台线程访问 Page.DispatcherQueue 会抛 0x8001010E。
-        var dispatcher = DispatcherQueue;
+        // 在 UI 线程取一次队列并缓存；后台线程访问 Page.DispatcherQueue 会抛 0x8001010E。
+        _queue ??= DispatcherQueue;
+        var dispatcher = _queue;
         SetBusy(true);
         PauseButton.IsEnabled = true;
         StopButton.IsEnabled = true;
@@ -237,6 +239,8 @@ public sealed partial class DefragPage : Page
             row.Status = Loc.Get("L.Defrag.Failed");
             StatusText.Text = ex.Message;
             AppendLog(ex.Message);
+            // 把完整堆栈也写进日志，便于定位是哪个回调跨了线程。
+            AppendLog(ex.ToString());
         }
         finally
         {

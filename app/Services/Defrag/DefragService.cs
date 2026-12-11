@@ -305,6 +305,8 @@ public static class DefragService
         var operation = OodOperation(method.Method);
         var drive = row.Drive.TrimEnd('\\');
         log?.Invoke("oodcmd /" + operation + ":" + drive);
+        // 文案只取一次，避免在后台线程里调用任何 UI 相关的东西。
+        var progressCaption = Loc.Get("L.Defrag.ProgressDefragging");
 
         var failed = false;
         var exitCode = await OodDefragBridge.RunAsync("/" + operation + ":" + drive + " /NOHEADER", line =>
@@ -314,7 +316,7 @@ public static class DefragService
             log?.Invoke(line);
         }, (value, text) =>
         {
-            if (value >= 0) progress?.Report(new DefragProgress(Loc.Get("L.Defrag.ProgressDefragging"), true, value * 100));
+            if (value >= 0) progress?.Report(new DefragProgress(progressCaption, true, value * 100));
         }, cancellationToken).ConfigureAwait(false);
 
         if (exitCode != 0 || failed)
