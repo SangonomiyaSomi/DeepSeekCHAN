@@ -73,6 +73,13 @@ pro/                  Upstream sources (git-ignored, clone locally)
 
 ## Credits & license
 
+**Project team**
+- [SangonomiyaSomi](https://github.com/SangonomiyaSomi) — ideas, direction and review
+- **DeepSeek Harness** — coding agent harness used to build, test and document this project
+- **DeepSeek-V4.1-Flash** — language model powering that agent
+
+> GitHub's *Contributors* graph is generated from Git commit authors, so it can only list GitHub accounts. Tools and models that helped without authoring commits are credited here instead.
+
 - Cleanup rules based on [Dism++](https://github.com/Chuyu-Team/Dism-Multi-language)
 - Package manager engine from [UniGetUI](https://github.com/marticliment/UniGetUI)
 - Driver management based on [DriverStore Explorer](https://github.com/lostindark/DriverStoreExplorer) (GPL-2.0)
