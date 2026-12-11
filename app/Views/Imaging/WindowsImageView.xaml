@@ -1,0 +1,303 @@
+<UserControl
+    x:Class="DeepSeekCHAN.Views.Imaging.WindowsImageView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:imaging="using:DeepSeekCHAN.Services.Imaging">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <ScrollViewer Grid.Row="0" Padding="0,0,0,12" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="14" MaxWidth="1040" HorizontalAlignment="Left">
+
+                <InfoBar x:Name="AdminBar" IsOpen="False" Severity="Warning" IsClosable="True">
+                    <InfoBar.ActionButton>
+                        <Button x:Name="ElevateButton" Click="Elevate_Click"/>
+                    </InfoBar.ActionButton>
+                </InfoBar>
+
+                <Border Style="{StaticResource CardBorder}">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="{StaticResource L.Imaging.Windows.Title}" Style="{StaticResource SectionTitleText}"/>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="WimPathBox" Header="{StaticResource L.Imaging.Windows.WimPath}"
+                                     PlaceholderText="{StaticResource L.Imaging.Windows.WimPathPlaceholder}"/>
+                            <Button Grid.Column="1" Content="{StaticResource L.Common.Browse}" Click="BrowseWim_Click"
+                                    VerticalAlignment="Bottom"/>
+                            <Button x:Name="OpenButton" Grid.Column="2" Content="{StaticResource L.Imaging.Windows.Open}"
+                                    Click="Open_Click" VerticalAlignment="Bottom" Style="{StaticResource AccentButtonStyle}"/>
+                            <Button x:Name="ReloadButton" Grid.Column="3" Content="{StaticResource L.Imaging.Windows.Reload}"
+                                    Click="Reload_Click" VerticalAlignment="Bottom"/>
+                        </Grid>
+                        <TextBlock x:Name="WimSummaryText" Style="{StaticResource QuietText}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
+                <Grid ColumnSpacing="14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.15*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Style="{StaticResource CardBorder}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="{StaticResource L.Imaging.Windows.Images}" Style="{StaticResource SectionTitleText}"/>
+                            <ListView x:Name="ImageList" MinHeight="180" MaxHeight="320" SelectionMode="Single"
+                                      SelectionChanged="ImageList_SelectionChanged">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="imaging:WimImageInfo">
+                                        <StackPanel Spacing="2" Padding="0,4">
+                                            <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{x:Bind Subtitle}" Style="{StaticResource QuietText}"
+                                                       TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                            <TextBlock Text="{StaticResource L.Imaging.Windows.ImageListHint}" Style="{StaticResource QuietText}"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="1" Style="{StaticResource CardBorder}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="{StaticResource L.Imaging.Windows.Selected}" Style="{StaticResource SectionTitleText}"/>
+                            <TextBlock x:Name="SelectedTitleText" Text="{StaticResource L.Imaging.Windows.NoSelection}"
+                                       Style="{StaticResource SectionTitleText}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="SelectedDetailText" Style="{StaticResource QuietText}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <Border Style="{StaticResource CardBorder}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="{StaticResource L.Imaging.Windows.Apply}" Style="{StaticResource SectionTitleText}"/>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="ApplyTargetBox" Header="{StaticResource L.Imaging.Windows.ApplyTarget}"
+                                     PlaceholderText="{StaticResource L.Imaging.Windows.ApplyTargetPlaceholder}"/>
+                            <Button Grid.Column="1" Content="{StaticResource L.Common.Browse}" Click="BrowseApplyTarget_Click"
+                                    VerticalAlignment="Bottom"/>
+                        </Grid>
+                        <CheckBox x:Name="ApplyVerifyCheck" Content="{StaticResource L.Imaging.Windows.ApplyVerify}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="ApplyButton" Content="{StaticResource L.Imaging.Windows.ApplyAction}"
+                                    Click="Apply_Click" Style="{StaticResource AccentButtonStyle}"/>
+                        </StackPanel>
+                        <TextBlock Text="{StaticResource L.Imaging.Windows.ApplyHint}" Style="{StaticResource QuietText}"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource CardBorder}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="{StaticResource L.Imaging.Windows.Mount}" Style="{StaticResource SectionTitleText}"/>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="MountDirBox" Header="{StaticResource L.Imaging.Windows.MountDir}"
+                                     PlaceholderText="{StaticResource L.Imaging.Windows.MountDirPlaceholder}"/>
+                            <Button Grid.Column="1" Content="{StaticResource L.Common.Browse}" Click="BrowseMountDir_Click"
+                                    VerticalAlignment="Bottom"/>
+                        </Grid>
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <CheckBox x:Name="MountReadOnlyCheck" Content="{StaticResource L.Imaging.Windows.MountReadOnly}"/>
+                            <Button x:Name="MountButton" Grid.Column="1" Content="{StaticResource L.Imaging.Windows.MountAction}"
+                                    Click="Mount_Click" Style="{StaticResource AccentButtonStyle}"/>
+                        </Grid>
+                        <TextBlock Text="{StaticResource L.Imaging.Windows.MountHint}" Style="{StaticResource QuietText}"
+                                   TextWrapping="Wrap"/>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{StaticResource L.Imaging.Windows.MountedList}" Style="{StaticResource SectionTitleText}"/>
+                            <Button Grid.Column="1" Content="{StaticResource L.Imaging.Windows.RefreshMounted}"
+                                    Click="RefreshMounted_Click"/>
+                        </Grid>
+                        <ListView x:Name="MountedList" MinHeight="90" MaxHeight="170" SelectionMode="Single">
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="imaging:MountedWimInfo">
+                                    <StackPanel Spacing="1" Padding="0,3">
+                                        <TextBlock Text="{x:Bind WimPath}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{x:Bind MountPath}" Style="{StaticResource QuietText}"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="SaveMountButton" Content="{StaticResource L.Imaging.Windows.SaveMounted}"
+                                    Click="SaveMounted_Click"/>
+                            <Button x:Name="UnmountButton" Content="{StaticResource L.Imaging.Windows.UnmountCommit}"
+                                    Click="UnmountCommit_Click"/>
+                            <Button Content="{StaticResource L.Imaging.Windows.UnmountDiscard}" Click="UnmountDiscard_Click"/>
+                        </StackPanel>
+                        <TextBlock Text="{StaticResource L.Imaging.Windows.UnmountHint}" Style="{StaticResource QuietText}"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource CardBorder}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="{StaticResource L.Imaging.Windows.Export}" Style="{StaticResource SectionTitleText}"/>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="ExportBox" Header="{StaticResource L.Imaging.Windows.ExportTarget}"
+                                     PlaceholderText="{StaticResource L.Imaging.Windows.ExportPlaceholder}"/>
+                            <Button x:Name="BrowseExportButton" Grid.Column="1" Content="{StaticResource L.Common.Browse}" Click="BrowseExport_Click"
+                                    VerticalAlignment="Bottom"/>
+                        </Grid>
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="CompressionBox" Header="{StaticResource L.Imaging.Windows.Compression}"
+                                      HorizontalAlignment="Stretch" DisplayMemberPath="Display" SelectedValuePath="Value"/>
+                            <Button x:Name="ExportButton" Grid.Column="1" Content="{StaticResource L.Imaging.Windows.ExportAction}"
+                                    Click="Export_Click" VerticalAlignment="Bottom"/>
+                        </Grid>
+                        <TextBlock Text="{StaticResource L.Imaging.Windows.ExportHint}" Style="{StaticResource QuietText}"
+                                   TextWrapping="Wrap"/>
+
+                        <Rectangle Height="1" Fill="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+                        <TextBlock Text="{StaticResource L.Imaging.Windows.Convert}" Style="{StaticResource SectionTitleText}"/>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="ConvertBox" Header="{StaticResource L.Imaging.Windows.ConvertTarget}"
+                                     PlaceholderText="{StaticResource L.Imaging.Windows.ConvertPlaceholder}"/>
+                            <Button Grid.Column="1" Content="{StaticResource L.Common.Browse}" Click="BrowseConvert_Click"
+                                    VerticalAlignment="Bottom"/>
+                        </Grid>
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="TargetFormatBox" Header="{StaticResource L.Imaging.Windows.TargetFormat}"
+                                      HorizontalAlignment="Stretch" DisplayMemberPath="Display" SelectedValuePath="Value"/>
+                            <TextBox x:Name="PartSizeBox" Grid.Column="1" Header="{StaticResource L.Imaging.Windows.PartSize}"
+                                     PlaceholderText="1024"/>
+                            <Button x:Name="ConvertButton" Grid.Column="2" Content="{StaticResource L.Imaging.Windows.ConvertAction}"
+                                    Click="Convert_Click" VerticalAlignment="Bottom"/>
+                        </Grid>
+                        <TextBlock Text="{StaticResource L.Imaging.Windows.ConvertHint}" Style="{StaticResource QuietText}"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource CardBorder}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="{StaticResource L.Imaging.Windows.Maintenance}" Style="{StaticResource SectionTitleText}"/>
+
+                        <TextBlock Text="{StaticResource L.Imaging.Windows.AddPath}" Style="{StaticResource ColumnHeaderText}"/>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="AddPathBox" Header="{StaticResource L.Imaging.Windows.AddPathHint}"
+                                     PlaceholderText="{StaticResource L.Imaging.Windows.AddPathPlaceholder}"/>
+                            <Button Grid.Column="1" Content="{StaticResource L.Common.Browse}" Click="BrowseAddPath_Click"
+                                    VerticalAlignment="Bottom"/>
+                            <Button x:Name="AddPathButton" Grid.Column="2" Content="{StaticResource L.Imaging.Windows.AddPathAction}"
+                                    Click="AddPath_Click" VerticalAlignment="Bottom"/>
+                        </Grid>
+
+                        <TextBlock Text="{StaticResource L.Imaging.Windows.Decrypt}" Style="{StaticResource ColumnHeaderText}"/>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="DecryptBox" Header="{StaticResource L.Imaging.Windows.DecryptTarget}"
+                                     PlaceholderText="{StaticResource L.Imaging.Windows.DecryptPlaceholder}"/>
+                            <Button x:Name="BrowseDecryptButton" Grid.Column="1" Content="{StaticResource L.Common.Browse}" Click="BrowseDecrypt_Click"
+                                    VerticalAlignment="Bottom"/>
+                            <Button x:Name="DecryptButton" Grid.Column="2" Content="{StaticResource L.Imaging.Windows.DecryptAction}"
+                                    Click="Decrypt_Click" VerticalAlignment="Bottom"/>
+                        </Grid>
+                        <TextBlock Text="{StaticResource L.Imaging.Windows.DecryptHint}" Style="{StaticResource QuietText}"
+                                   TextWrapping="Wrap"/>
+
+                        <TextBlock Text="{StaticResource L.Imaging.Windows.EsdToIso}" Style="{StaticResource ColumnHeaderText}"/>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="TemplateBox" Header="{StaticResource L.Imaging.Windows.IsoTemplate}"
+                                     PlaceholderText="{StaticResource L.Imaging.Windows.IsoTemplatePlaceholder}"/>
+                            <Button x:Name="BrowseTemplateButton" Grid.Column="1" Content="{StaticResource L.Common.Browse}" Click="BrowseTemplate_Click"
+                                    VerticalAlignment="Bottom"/>
+                        </Grid>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="IsoOutputBox" Header="{StaticResource L.Imaging.Windows.IsoOutput}"
+                                     PlaceholderText="{StaticResource L.Imaging.Windows.IsoOutputPlaceholder}"/>
+                            <Button x:Name="BrowseIsoOutputButton" Grid.Column="1" Content="{StaticResource L.Common.Browse}" Click="BrowseIsoOutput_Click"
+                                    VerticalAlignment="Bottom"/>
+                            <Button x:Name="BuildIsoButton" Grid.Column="2" Content="{StaticResource L.Imaging.Windows.IsoBuildAction}"
+                                    Click="BuildIso_Click" VerticalAlignment="Bottom"/>
+                        </Grid>
+                        <TextBlock Text="{StaticResource L.Imaging.Windows.IsoHint}" Style="{StaticResource QuietText}"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <InfoBar x:Name="ResultBar" Grid.Row="1" Margin="0,8,0,0" IsOpen="False" IsClosable="True"/>
+
+        <Border Grid.Row="2" Padding="0,10,0,0" BorderThickness="0,1,0,0"
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="StatusText" VerticalAlignment="Center" Style="{StaticResource QuietText}"/>
+                <ProgressRing x:Name="Progress" Grid.Column="1" Width="20" Height="20" IsActive="False"/>
+                <Button x:Name="CancelButton" Grid.Column="2" Content="{StaticResource L.Imaging.Windows.Cancel}"
+                        Click="Cancel_Click" IsEnabled="False"/>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

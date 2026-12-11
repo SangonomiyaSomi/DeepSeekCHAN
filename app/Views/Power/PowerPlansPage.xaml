@@ -1,0 +1,148 @@
+<Page
+    x:Class="DeepSeekCHAN.Views.Power.PowerPlansPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:power="using:DeepSeekCHAN.Views.Power"
+    NavigationCacheMode="Required">
+
+    <Page.Resources>
+        <DataTemplate x:Key="PowerRangeTemplate">
+            <Grid Padding="4,3" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="112" />
+                    <ColumnDefinition Width="112" />
+                    <ColumnDefinition Width="86" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding SchemeName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Text="{Binding ActiveText}" VerticalAlignment="Center" />
+                <NumberBox Grid.Column="2" Value="{Binding AcValue, Mode=TwoWay}" Minimum="{Binding Min}" Maximum="{Binding Max}" SmallChange="{Binding Increment}" SpinButtonPlacementMode="Compact" />
+                <NumberBox Grid.Column="3" Value="{Binding DcValue, Mode=TwoWay}" Minimum="{Binding Min}" Maximum="{Binding Max}" SmallChange="{Binding Increment}" SpinButtonPlacementMode="Compact" />
+                <Button Grid.Column="4" Content="{StaticResource L.Power.SetActive}" Click="SetActive_Click" />
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="PowerEnumTemplate">
+            <Grid Padding="4,3" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="112" />
+                    <ColumnDefinition Width="112" />
+                    <ColumnDefinition Width="86" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding SchemeName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Text="{Binding ActiveText}" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="2" ItemsSource="{Binding Options}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedAcOption, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                <ComboBox Grid.Column="3" ItemsSource="{Binding Options}" DisplayMemberPath="Name" SelectedItem="{Binding SelectedDcOption, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                <Button Grid.Column="4" Content="{StaticResource L.Power.SetActive}" Click="SetActive_Click" />
+            </Grid>
+        </DataTemplate>
+        <power:PowerValueTemplateSelector x:Key="PowerValueSelector" RangeTemplate="{StaticResource PowerRangeTemplate}" EnumTemplate="{StaticResource PowerEnumTemplate}" />
+    </Page.Resources>
+
+    <Grid Padding="28,20,28,16" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Spacing="4">
+            <TextBlock Text="{StaticResource L.Power.Title}" Style="{StaticResource PageTitleText}" />
+            <TextBlock Text="{StaticResource L.Power.Subtitle}" Style="{StaticResource PageSubtitleText}" />
+            <TextBlock x:Name="PlanSummaryText" Style="{StaticResource QuietText}" />
+        </StackPanel>
+
+        <Border Grid.Row="1" Style="{StaticResource CardBorder}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="RefreshButton" Content="{StaticResource L.Power.Refresh}" Click="Refresh_Click" />
+                <Button x:Name="ApplyButton" Content="{StaticResource L.Power.Apply}" Click="Apply_Click" IsEnabled="False" Style="{StaticResource AccentButtonStyle}" />
+                <Button x:Name="ExportButton" Content="{StaticResource L.Power.Export}" Click="Export_Click" />
+                <Button x:Name="ImportButton" Content="{StaticResource L.Power.Import}" Click="Import_Click" />
+                <Button x:Name="UnhideAllButton" Content="{StaticResource L.Power.UnhideAll}" Click="UnhideAll_Click" />
+                <Button x:Name="SaveScriptButton" Content="{StaticResource L.Power.SaveScript}" Click="SaveScript_Click" />
+                <Button x:Name="OpenWindowsButton" Content="{StaticResource L.Power.OpenWindows}" Click="OpenWindows_Click" />
+                <ProgressRing x:Name="Progress" Width="20" Height="20" IsActive="False" />
+                <TextBlock x:Name="StatusText" VerticalAlignment="Center" Style="{StaticResource QuietText}" />
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="2" ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="390" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Style="{StaticResource CardBorder}">
+                <Grid RowSpacing="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBox x:Name="SearchBox" PlaceholderText="{StaticResource L.Power.SearchPlaceholder}" TextChanged="SearchBox_TextChanged" />
+                    <TreeView x:Name="SettingsTree" SelectionChanged="SettingsTree_SelectionChanged" Grid.Row="1" SelectionMode="Single" ItemInvoked="SettingsTree_ItemInvoked">
+                    </TreeView>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Column="1" RowSpacing="10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Border Style="{StaticResource CardBorder}">
+                    <StackPanel Spacing="8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="2">
+                                <TextBlock x:Name="SelectedTitle" Text="{StaticResource L.Power.NoSelection}" Style="{StaticResource SectionTitleText}" />
+                                <TextBlock x:Name="SelectedSubgroup" Style="{StaticResource QuietText}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                <CheckBox x:Name="HiddenCheck" Content="{StaticResource L.Power.Hidden}" Checked="HiddenCheck_Changed" Unchecked="HiddenCheck_Changed" />
+                                <Button x:Name="OpenRegistryButton" Content="{StaticResource L.Power.OpenRegistry}" Click="OpenRegistry_Click" IsEnabled="False" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="SelectedDescription" TextWrapping="Wrap" Opacity="0.8" />
+                        <TextBlock x:Name="SelectedRange" Style="{StaticResource QuietText}" />
+                        <TextBlock x:Name="SelectedGuid" Style="{StaticResource MonoText}" FontSize="11" Opacity="0.65" />
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Row="1" Style="{StaticResource CardBorder}">
+                    <Grid RowSpacing="6">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="{StaticResource L.Power.ValuesTitle}" Style="{StaticResource SectionTitleText}" />
+                        <Grid Grid.Row="1" Padding="4,0" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="2*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="112" />
+                                <ColumnDefinition Width="112" />
+                                <ColumnDefinition Width="86" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{StaticResource L.Power.Plan}" Style="{StaticResource ColumnHeaderText}" />
+                            <TextBlock Grid.Column="2" Text="{StaticResource L.Power.Ac}" Style="{StaticResource ColumnHeaderText}" />
+                            <TextBlock Grid.Column="3" Text="{StaticResource L.Power.Dc}" Style="{StaticResource ColumnHeaderText}" />
+                        </Grid>
+                        <ListView x:Name="ValuesList" Grid.Row="2" SelectionMode="None" ItemTemplateSelector="{StaticResource PowerValueSelector}"
+                                 
+                                  HorizontalContentAlignment="Stretch" />
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <TextBlock Grid.Row="3" x:Name="FooterStatus" Style="{StaticResource QuietText}" Text="{StaticResource L.Power.FooterNotLoaded}" />
+    </Grid>
+</Page>

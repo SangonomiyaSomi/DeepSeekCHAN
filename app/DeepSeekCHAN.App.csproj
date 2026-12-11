@@ -1,0 +1,78 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>DeepSeekCHAN</RootNamespace>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <AssemblyName>DeepSeekCHAN</AssemblyName>
+    <Company>Sangonomiya Somi</Company>
+    <Authors>Sangonomiya Somi</Authors>
+    <Product>DeepSeekCHAN</Product>
+    <Description>DeepSeekCHAN — Windows 系统清理、驱动、部署、映像与应用管理工具</Description>
+    <Copyright>Copyright © 2026 Sangonomiya Somi</Copyright>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <RepositoryUrl>https://github.com/SangonomiyaSomi/DeepSeekCHAN</RepositoryUrl>
+    <PackageLicenseExpression>LicenseRef-Proprietary</PackageLicenseExpression>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(UseAdminManifest)' != 'false'">
+    <ApplicationManifest>app.admin.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(UseAdminManifest)' == 'false'">
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Dism" Version="6.1.0" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
+  </ItemGroup>
+  <ItemGroup>
+  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.WinGet\UniGetUI.PackageEngine.Managers.WinGet.csproj" />
+  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.MicrosoftStore\UniGetUI.PackageEngine.Managers.MicrosoftStore.csproj" />
+  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.Scoop\UniGetUI.PackageEngine.Managers.Scoop.csproj" />
+  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.Chocolatey\UniGetUI.PackageEngine.Managers.Chocolatey.csproj" />
+  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.Npm\UniGetUI.PackageEngine.Managers.Npm.csproj" />
+  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.Bun\UniGetUI.PackageEngine.Managers.Bun.csproj" />
+  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.Pip\UniGetUI.PackageEngine.Managers.Pip.csproj" />
+  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.Cargo\UniGetUI.PackageEngine.Managers.Cargo.csproj" />
+  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.Vcpkg\UniGetUI.PackageEngine.Managers.Vcpkg.csproj" />
+  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.Dotnet\UniGetUI.PackageEngine.Managers.Dotnet.csproj" />
+  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.PowerShell\UniGetUI.PackageEngine.Managers.PowerShell.csproj" />
+  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.PowerShell7\UniGetUI.PackageEngine.Managers.PowerShell7.csproj" />
+  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.WinInstaller\UniGetUI.PackageEngine.Managers.WinInstaller.csproj" />
+  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.Uv\UniGetUI.PackageEngine.Managers.Uv.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\pro\DriverStoreExplorer\Rapr\DriverStoreType.cs" Link="Services\Drivers\Dse\DriverStoreType.cs" />
+    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\IDriverStore.cs" Link="Services\Drivers\Dse\IDriverStore.cs" />
+    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\NativeDriverStore.cs" Link="Services\Drivers\Dse\NativeDriverStore.cs" />
+    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\PNPUtil.cs" Link="Services\Drivers\Dse\PNPUtil.cs" />
+    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\DismUtil.cs" Link="Services\Drivers\Dse\DismUtil.cs" />
+    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\SetupAPI.cs" Link="Services\Drivers\Dse\SetupAPI.cs" />
+    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\ConfigManager.cs" Link="Services\Drivers\Dse\ConfigManager.cs" />
+    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\DeviceHelper.cs" Link="Services\Drivers\Dse\DeviceHelper.cs" />
+    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\DeviceDriverInfo.cs" Link="Services\Drivers\Dse\DeviceDriverInfo.cs" />
+    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\GhostDevice.cs" Link="Services\Drivers\Dse\GhostDevice.cs" />
+    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\DriverStoreEntry.cs" Link="Services\Drivers\Dse\DriverStoreEntry.cs" />
+    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\DriverStoreRepository.cs" Link="Services\Drivers\Dse\DriverStoreRepository.cs" />
+    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\DriverInsights.cs" Link="Services\Drivers\Dse\DriverInsights.cs" />
+    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\LinqExtensions.cs" Link="Services\Drivers\Dse\LinqExtensions.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\tools\data\Data.xml" Link="Assets\Data.xml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\i18n\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Images\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- O&O 命令行工具与其授权备份：用于“O&O Defrag”整理引擎；授权是用户自己的许可，仅在本机缺失时恢复。 -->
+    <Content Include="Assets\OODefrag\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,46 @@
+<Page
+    x:Class="DeepSeekCHAN.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer Padding="28,20,28,16">
+        <StackPanel Spacing="14" MaxWidth="820" HorizontalAlignment="Left">
+
+            <StackPanel Spacing="2">
+                <TextBlock Text="{StaticResource L.Settings.Title}" Style="{StaticResource PageTitleText}"/>
+                <TextBlock Text="{StaticResource L.Settings.Subtitle}" Style="{StaticResource PageSubtitleText}"/>
+            </StackPanel>
+
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="{StaticResource L.Settings.Language}" Style="{StaticResource SectionTitleText}"/>
+                    <ComboBox x:Name="LanguageBox" MinWidth="240">
+                        <ComboBoxItem Content="简体中文"/>
+                        <ComboBoxItem Content="English"/>
+                    </ComboBox>
+                    <TextBlock Text="{StaticResource L.Settings.RestartHint}" Style="{StaticResource QuietText}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="{StaticResource L.Common.Save}" Click="Save_Click" Style="{StaticResource AccentButtonStyle}"/>
+                        <TextBlock x:Name="StatusText" VerticalAlignment="Center" Style="{StaticResource QuietText}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="{StaticResource L.Settings.StartPage}" Style="{StaticResource SectionTitleText}"/>
+                    <ComboBox x:Name="StartPageBox" MinWidth="280"/>
+                    <TextBlock Text="{StaticResource L.Settings.StartPageHint}" Style="{StaticResource QuietText}"/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorder}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="{StaticResource L.Settings.About}" Style="{StaticResource SectionTitleText}"/>
+                    <TextBlock x:Name="AboutIntroText" Style="{StaticResource PageSubtitleText}" TextWrapping="Wrap" Margin="0,2,0,8"/>
+                    <StackPanel x:Name="AboutLinksPanel" Spacing="6"/>
+                    <TextBlock x:Name="AboutNoticeText" FontSize="24" FontWeight="Bold" Foreground="#FFFF4D4F" TextWrapping="Wrap" Margin="0,14,0,0"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

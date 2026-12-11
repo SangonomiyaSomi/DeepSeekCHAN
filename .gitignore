@@ -1,0 +1,21 @@
+# Build output
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.log
+
+# Third-party upstream sources (clone locally, see README)
+/pro/
+
+# Proprietary O&O Defrag binaries and license data — NOT redistributable
+/app/Assets/OODefrag/*
+!/app/Assets/OODefrag/README.md
+
+# Local release output
+/release/
+
+# OS noise
+Thumbs.db
+desktop.ini

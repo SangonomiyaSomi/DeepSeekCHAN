@@ -1,0 +1,106 @@
+<Window
+    x:Class="DeepSeekCHAN.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid Background="Transparent">
+    <Grid.Resources>
+        <Style x:Key="CaptionButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="46"/>
+            <Setter Property="Height" Value="40"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons"/>
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="UseSystemFocusVisuals" Value="False"/>
+            <Setter Property="FocusVisualPrimaryThickness" Value="0"/>
+            <Setter Property="FocusVisualSecondaryThickness" Value="0"/>
+        </Style>
+    </Grid.Resources>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="40"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Grid x:Name="TitleBarDragRegion" Grid.Row="0" Margin="0,0,138,0"
+              Background="Transparent" DoubleTapped="TitleBar_DoubleTapped">
+            <StackPanel Orientation="Horizontal" Spacing="10" Padding="16,0,0,0" VerticalAlignment="Center">
+                <FontIcon Glyph="&#xE7F4;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                <TextBlock Text="DeepSeekCHAN" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </StackPanel>
+        </Grid>
+
+        <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+            <Button x:Name="MinimizeButton" Style="{StaticResource CaptionButtonStyle}" Content="&#xE921;"
+                    Click="Minimize_Click" ToolTipService.ToolTip="最小化"/>
+            <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButtonStyle}" Content="&#xE922;"
+                    Click="Maximize_Click" ToolTipService.ToolTip="最大化"/>
+            <Button x:Name="CloseButton" Style="{StaticResource CaptionButtonStyle}" Content="&#xE8BB;"
+                    Click="Close_Click" ToolTipService.ToolTip="关闭"
+                    PointerEntered="CloseButton_PointerEntered" PointerExited="CloseButton_PointerExited"/>
+        </StackPanel>
+
+        <NavigationView x:Name="Nav"
+                        Grid.Row="1"
+                        IsBackButtonVisible="Collapsed"
+                        IsSettingsVisible="False"
+                        PaneDisplayMode="Left"
+                        OpenPaneLength="264"
+                        Background="Transparent"
+                        IsTitleBarAutoPaddingEnabled="False"
+                        SelectionChanged="Nav_SelectionChanged">
+            <NavigationView.MenuItems>
+                <NavigationViewItem Content="{StaticResource L.Nav.Home}" Tag="home">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE80F;"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="{StaticResource L.Nav.Hardware}" Tag="hardware">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE977;"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="{StaticResource L.Nav.Defrag}" Tag="defrag">
+                    <NavigationViewItem.Icon><SymbolIcon Symbol="Repair"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="{StaticResource L.Nav.Cleanup}" Tag="cleanup">
+                    <NavigationViewItem.Icon><SymbolIcon Symbol="Delete"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="{StaticResource L.Nav.Registry}" Tag="registry">
+                    <NavigationViewItem.Icon><SymbolIcon Symbol="Setting"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="{StaticResource L.Nav.Drivers}" Tag="drivers">
+                    <NavigationViewItem.Icon><SymbolIcon Symbol="Repair"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="{StaticResource L.Nav.Apps}" Tag="apps">
+                    <NavigationViewItem.Icon><SymbolIcon Symbol="AllApps"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="{StaticResource L.Nav.Features}" Tag="features">
+                    <NavigationViewItem.Icon><SymbolIcon Symbol="Switch"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="{StaticResource L.Nav.Updates}" Tag="updates">
+                    <NavigationViewItem.Icon><SymbolIcon Symbol="Sync"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="{StaticResource L.Nav.PowerPlans}" Tag="powerplans">
+                    <NavigationViewItem.Icon><SymbolIcon Symbol="Setting"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="{StaticResource L.Nav.Deploy}" Tag="deploy">
+                    <NavigationViewItem.Icon><SymbolIcon Symbol="Save"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="{StaticResource L.Nav.Iso}" Tag="iso">
+                    <NavigationViewItem.Icon><SymbolIcon Symbol="Document"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="{StaticResource L.Nav.AdvancedRun}" Tag="advancedrun">
+                    <NavigationViewItem.Icon><SymbolIcon Symbol="Permissions"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItemSeparator/>
+                <NavigationViewItem Content="{StaticResource L.Nav.Settings}" Tag="settings">
+                    <NavigationViewItem.Icon><SymbolIcon Symbol="Setting"/></NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+            <Frame x:Name="ContentFrame"/>
+        </NavigationView>
+    </Grid>
+</Window>
