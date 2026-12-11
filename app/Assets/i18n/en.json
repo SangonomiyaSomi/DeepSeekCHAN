@@ -857,7 +857,7 @@
       "AboutBody": "DeepSeekCHAN is built with reference to the following projects and keeps your system clean and tidy. SangonomiyaSomi provided the ideas, guidance and supervision; DeepSeek Chan is the developer. Completely free, non-commercial use only.\nDism++ v10.1.1002.1B\nWRC v12.0.2.740\nDSE v1.0.75\nUniGetUI PackageEngine (WinGet) application management\nAdvanced Run uses native Windows token / process APIs\nGeneral images use the native Windows IMAPI2 / SPTI APIs",
       "Version": "Version",
       "AboutNotice": "Completely free for non-commercial use only",
-      "AboutIntro": "DeepSeekCHAN is a Windows All-in-One Toolkit that brings disk cleanup, registry cleanup, drivers, apps, deployment, imaging, defragmentation and hardware information into one Fluent UI.",
+      "AboutIntro": "DeepSeekCHAN is built with reference to the following projects and keeps your system clean and tidy. SangonomiyaSomi provided the ideas, guidance and supervision; DeepSeek Chan is the developer.",
       "AboutDse": "The driver management service layer is based on Driver Store Explorer (GPL-2.0).",
       "StartPage": "Start page",
       "StartPageHint": "The page opened automatically when the app starts."
