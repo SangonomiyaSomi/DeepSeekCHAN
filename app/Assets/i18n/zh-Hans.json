@@ -857,7 +857,7 @@
       "AboutBody": "DeepSeekCHAN 参考以下项目开发，负责将您的系统打扫、整理干净。珊瑚宫沧海提供创意、引导及监督，蓝色大肥鱼负责开发。完全免费，不可商用。\nDism++ v10.1.1002.1B\nWRC v12.0.2.740\nDSE v1.0.75\nUniGetUI PackageEngine (WinGet) 应用程序管理\n高级运行使用 Windows 原生令牌 / 进程 API\n通用映像使用 Windows IMAPI2 / SPTI 原生接口",
       "Version": "版本",
       "AboutNotice": "完全免费，不可商用",
-      "AboutIntro": "DeepSeekCHAN 参考以下项目开发，负责将您的系统打扫、整理干净。珊瑚宫沧海提供创意、引导及监督，蓝色大肥鱼负责开发。",
+      "AboutIntro": "DeepSeekCHAN 是一个 Windows All-in-One Toolkit（Windows 全能工具箱）：把磁盘清理、注册表清理、驱动管理、应用管理、部署与映像、碎片整理和硬件信息集中在一个 Fluent 界面里。",
       "AboutDse": "驱动管理服务层基于 Driver Store Explorer（GPL-2.0）实现。",
       "StartPage": "默认起始页",
       "StartPageHint": "启动应用时自动打开的页面。"
