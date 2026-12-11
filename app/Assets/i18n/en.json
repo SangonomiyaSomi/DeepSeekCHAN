@@ -100,7 +100,7 @@
     "Registry": {
       "Title": "Registry cleanup & optimization",
       "Subtitle": "Clean invalid registry entries with WRC rules and compact registry hives after a restart.",
-      "Hint": "Scans 20 WRC categories. Backup and restore points are off by default and can be enabled in Settings.",
+      "Hint": "Scans invalid entries across the built-in categories; no backup or restore point by default, configurable in Settings.",
       "Categories": "Scan categories",
       "Results": "Scan results",
       "Scan": "Scan",
@@ -141,9 +141,12 @@
         "App": "Invalid application settings",
         "Services": "Invalid Windows services",
         "MuiCache": "MUI cache",
-        "ContextMenu": "Invalid context menu entries"
+        "ContextMenu": "Invalid context menu entries",
+        "CompatAssistant": "Compatibility Assistant records",
+        "CompatLayers": "Compatibility layers",
+        "OpenWith": "Open-with leftovers"
       },
-      "CleanHint": "Scans 20 WRC categories. Backup and restore points are off by default and can be enabled in Settings; the user scope defaults to all users.",
+      "CleanHint": "Scans invalid entries across the built-in WRC-style categories. No backup or restore point by default; user scope defaults to all users.",
       "TabClean": "Registry cleanup",
       "TabOptimize": "Registry optimization",
       "SelectAll": "Select all",
@@ -182,7 +185,10 @@
         "App": "Checks install paths recorded in user software settings.",
         "Services": "Checks service ImagePath and svchost ServiceDll paths.",
         "MuiCache": "Checks MUI cache entries for missing program paths.",
-        "ContextMenu": "Checks whether CLSIDs referenced by context-menu handlers still exist."
+        "ContextMenu": "Checks whether CLSIDs referenced by context-menu handlers still exist.",
+        "CompatAssistant": "Removes Compatibility Assistant Store entries whose program path no longer exists (the value name is the full path).",
+        "CompatLayers": "Removes AppCompatFlags\\Layers entries that point to programs that no longer exist.",
+        "OpenWith": "Removes FileExts\\OpenWithProgids values whose ProgID is no longer registered."
       },
       "Settings": {
         "Title": "Registry cleanup settings",
