@@ -18,4 +18,7 @@ obj/
 
 # OS noise
 Thumbs.db
-desktop.ini`n# Local analysis scratch`n/analysis/tmp/
+desktop.ini
+
+# Local analysis scratch
+/analysis/tmp/
