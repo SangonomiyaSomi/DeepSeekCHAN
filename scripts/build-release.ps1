@@ -22,9 +22,9 @@ if (Test-Path $oo) {
 }
 
 # WinUI 的 .xbf/.pri 不会随 dotnet publish 复制，从 Release 构建输出补齐。
-$buildOut = Join-Path $root "app\bin\$('x64')\Release\net10.0-windows10.0.26100.0\win-x64"
+$buildOut = Join-Path $root 'app/bin/win-x64/Release'
 if (Test-Path $buildOut) {
-    $needed = Get-ChildItem $buildOut -Recurse -File -Include *.xbf,*.pri
+    $needed = Get-ChildItem $buildOut -Recurse -File | Where-Object { $_.Extension -in '.xbf', '.pri' }
     foreach ($file in $needed) {
         $relative = $file.FullName.Substring($buildOut.Length + 1)
         $dest = Join-Path $stage $relative
