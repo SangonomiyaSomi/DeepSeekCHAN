@@ -72,6 +72,13 @@ pro/                  第三方上游源码（git 忽略，需自行 clone）
 
 ## 致谢与许可
 
+**项目团队**
+- [SangonomiyaSomi](https://github.com/SangonomiyaSomi) —— 创意、方向与审核
+- **DeepSeek Harness** —— 用于开发、测试与编写文档的编码智能体框架
+- **DeepSeek-V4.1-Flash** —— 驱动该智能体的语言模型
+
+> GitHub 的“贡献者”列表由 Git 提交作者生成，只能列出 GitHub 账号；未提交代码但参与协作的工具与模型在此致谢。
+
 - 清理条目数据来自 [Dism++](https://github.com/Chuyu-Team/Dism-Multi-language)
 - 包管理器逻辑来自 [UniGetUI](https://github.com/marticliment/UniGetUI)
 - 驱动管理基于 [DriverStore Explorer](https://github.com/lostindark/DriverStoreExplorer)（GPL-2.0）
