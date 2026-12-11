@@ -45,7 +45,7 @@ git clone https://github.com/lostindark/DriverStoreExplorer.git pro/DriverStoreE
 dotnet build app/DeepSeekCHAN.App.csproj -c Debug -p:Platform=x64
 ```
 
-输出：`app/bin/x64/Debug/net10.0-windows10.0.26100.0/DeepSeekCHAN.exe`。
+输出：`app/bin/win-x64/Debug/DeepSeekCHAN.exe`。
 
 生成发布包：
 

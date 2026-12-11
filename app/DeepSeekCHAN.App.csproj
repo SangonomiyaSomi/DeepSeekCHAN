@@ -5,7 +5,9 @@
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>DeepSeekCHAN</RootNamespace>
     <Platforms>x64</Platforms>
-    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <!-- 普通 build 也带上 RID，输出才会落到 bin\win-x64\<Configuration>；publish 仍可覆盖为自包含。 -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
     <UseWinUI>true</UseWinUI>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
@@ -19,6 +21,10 @@
     <Product>DeepSeekCHAN</Product>
     <Description>DeepSeekCHAN — Windows 系统清理、驱动、部署、映像与应用管理工具</Description>
     <Copyright>Copyright © 2026 Sangonomiya Somi</Copyright>
+    <!-- 输出目录扁平化：app\bin\<RID>\<Configuration>\，不再带 TFM/RID/Platform 三层。 -->
+    <OutputPath>bin\$(RuntimeIdentifier)\$(Configuration)\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <Version>1.0.0</Version>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <FileVersion>1.0.0.0</FileVersion>
