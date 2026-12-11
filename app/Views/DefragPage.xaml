@@ -42,11 +42,11 @@
                 </Grid.ColumnDefinitions>
                 <Button x:Name="RefreshButton" Grid.Column="0" Content="{StaticResource L.Defrag.Refresh}" Click="Refresh_Click" />
                 <Button x:Name="AnalyzeButton" Grid.Column="1" Content="{StaticResource L.Defrag.Analyze}" Click="Analyze_Click" />
-                <Button x:Name="StartButton" Grid.Column="2" Content="{StaticResource L.Defrag.Start}" Style="{StaticResource AccentButtonStyle}" Click="Start_Click" />
+                <Button x:Name="StartButton" AutomationProperties.AutomationId="StartButton" Grid.Column="2" Content="{StaticResource L.Defrag.Start}" Style="{StaticResource AccentButtonStyle}" Click="Start_Click" />
                 <Button x:Name="PauseButton" Grid.Column="3" Content="{StaticResource L.Defrag.Pause}" Click="Pause_Click" IsEnabled="False" />
-                <Button x:Name="StopButton" Grid.Column="4" Content="{StaticResource L.Defrag.Stop}" Click="Stop_Click" IsEnabled="False" />
+                <Button x:Name="StopButton" AutomationProperties.AutomationId="StopButton" Grid.Column="4" Content="{StaticResource L.Defrag.Stop}" Click="Stop_Click" IsEnabled="False" />
                 <TextBlock Grid.Column="5" Text="{StaticResource L.Defrag.Engine}" VerticalAlignment="Center" Margin="16,0,8,0" />
-                <ComboBox x:Name="EngineBox" Grid.Column="6" MinWidth="150" VerticalAlignment="Center"
+                <ComboBox x:Name="EngineBox" AutomationProperties.AutomationId="EngineBox" Grid.Column="6" MinWidth="150" VerticalAlignment="Center"
                           DisplayMemberPath="Label" SelectionChanged="Engine_SelectionChanged" />
                 <TextBlock Grid.Column="7" Text="{StaticResource L.Defrag.Method}" VerticalAlignment="Center" Margin="16,0,8,0" />
                 <ComboBox x:Name="MethodBox" Grid.Column="8" MinWidth="220" VerticalAlignment="Center"
@@ -90,7 +90,7 @@
                     <TextBlock Grid.Column="10" Text="{StaticResource L.Defrag.ColumnCurrent}" Style="{StaticResource ColumnHeaderText}" />
                     <TextBlock Grid.Column="11" Text="{StaticResource L.Defrag.ColumnRemaining}" Style="{StaticResource ColumnHeaderText}" />
                 </Grid>
-                <ListView x:Name="VolumesList" Grid.Row="1" SelectionMode="Single" Height="86"
+                <ListView x:Name="VolumesList" AutomationProperties.AutomationId="VolumesList" Grid.Row="1" SelectionMode="Single" Height="86"
                           HorizontalContentAlignment="Stretch" SelectionChanged="VolumesList_SelectionChanged">
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem">
@@ -203,9 +203,9 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Text="{StaticResource L.Defrag.Log}" Style="{StaticResource SectionTitleText}" />
                     <ProgressBar x:Name="Progress" Grid.Column="1" IsIndeterminate="False" VerticalAlignment="Center" Height="4" />
-                    <TextBlock x:Name="StatusText" Grid.Column="2" Style="{StaticResource QuietText}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="StatusText" AutomationProperties.AutomationId="StatusText" Grid.Column="2" Style="{StaticResource QuietText}" VerticalAlignment="Center" />
                 </Grid>
-                <TextBox x:Name="LogBox" Grid.Row="1" IsReadOnly="True" AcceptsReturn="True"
+                <TextBox x:Name="LogBox" AutomationProperties.AutomationId="LogBox" Grid.Row="1" IsReadOnly="True" AcceptsReturn="True"
                          TextWrapping="Wrap" FontFamily="Consolas" FontSize="12"
                          ScrollViewer.VerticalScrollBarVisibility="Auto" />
             </Grid>
