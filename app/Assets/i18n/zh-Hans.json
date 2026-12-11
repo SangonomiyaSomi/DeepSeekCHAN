@@ -100,7 +100,7 @@
     "Registry": {
       "Title": "注册表清理与优化",
       "Subtitle": "按 WRC 规则清理失效注册表项，并在重启后压缩注册表存储。",
-      "Hint": "按 20 个类别扫描失效项；清理前默认不备份、不创建还原点，可在“设置”中更改。",
+      "Hint": "按内置类别扫描失效项；清理前默认不备份、不创建还原点，可在“设置”中更改。",
       "Categories": "扫描类别",
       "Results": "扫描结果",
       "Scan": "扫描",
@@ -141,9 +141,12 @@
         "App": "无效的应用程序设置",
         "Services": "无效的 Windows 服务",
         "MuiCache": "MUI 缓存",
-        "ContextMenu": "无效的右键菜单项"
+        "ContextMenu": "无效的右键菜单项",
+        "CompatAssistant": "兼容性助手记录",
+        "CompatLayers": "兼容性层设置",
+        "OpenWith": "打开方式残留"
       },
-      "CleanHint": "按 WRC 的 20 个类别扫描失效项。默认不备份、不创建还原点，可在“设置”中更改；用户范围默认所有用户。",
+      "CleanHint": "按 WRC 规则的内置类别扫描失效项。默认不备份、不创建还原点，可在“设置”中更改；用户范围默认所有用户。",
       "TabClean": "注册表清理",
       "TabOptimize": "注册表优化",
       "SelectAll": "全选",
@@ -182,7 +185,10 @@
         "App": "检查用户软件设置中记录的安装路径是否已失效。",
         "Services": "检查服务 ImagePath 与 svchost 的 ServiceDll 是否仍然存在。",
         "MuiCache": "检查 MUI 缓存中已不存在的程序路径。",
-        "ContextMenu": "检查右键菜单处理器引用的 CLSID 是否还存在。"
+        "ContextMenu": "检查右键菜单处理器引用的 CLSID 是否还存在。",
+        "CompatAssistant": "清理兼容性助手 Store 中指向已删除程序的记录（值名就是程序的完整路径）。",
+        "CompatLayers": "清理 AppCompatFlags\\Layers 中指向已不存在程序的兼容性设置。",
+        "OpenWith": "清理 FileExts\\OpenWithProgids 里指向已卸载程序的 ProgID 项。"
       },
       "Settings": {
         "Title": "注册表清理设置",

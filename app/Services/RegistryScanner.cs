@@ -27,6 +27,9 @@ public static class RegistryScanner
         new("App", "L.Registry.Cat.App", "L.Registry.CatDesc.App"),
         new("Services", "L.Registry.Cat.Services", "L.Registry.CatDesc.Services"),
         new("MUICache", "L.Registry.Cat.MuiCache", "L.Registry.CatDesc.MuiCache"),
+        new("CompatAssistant", "L.Registry.Cat.CompatAssistant", "L.Registry.CatDesc.CompatAssistant"),
+        new("CompatLayers", "L.Registry.Cat.CompatLayers", "L.Registry.CatDesc.CompatLayers"),
+        new("OpenWith", "L.Registry.Cat.OpenWith", "L.Registry.CatDesc.OpenWith"),
         new("ContextMenu", "L.Registry.Cat.ContextMenu", "L.Registry.CatDesc.ContextMenu"),
     ];
 
@@ -107,6 +110,9 @@ public static class RegistryScanner
                     case "App": ScanAppSettings(context); break;
                     case "Services": ScanServices(context); break;
                     case "MUICache": ScanMuiCache(context); break;
+                    case "CompatAssistant": ScanCompatAssistant(context); break;
+                    case "CompatLayers": ScanCompatLayers(context); break;
+                    case "OpenWith": ScanOpenWith(context); break;
                     case "ContextMenu": ScanContextMenu(context); break;
                 }
             }
@@ -759,6 +765,80 @@ public static class RegistryScanner
                 var typeLib = Value(key, "TypeLib");
                 if (!string.IsNullOrWhiteSpace(typeLib) && !ClassExists(c, "TypeLib\\" + typeLib))
                     c.AddValue("Activex", root.Hive, root.Label, clsidPath, "TypeLib", "TypeLib 不存在: " + typeLib);
+            }
+        }
+    }
+
+    /// <summary>兼容性助手 Store：值名就是曾运行过的程序完整路径，目标不存在即为孤儿记录。</summary>
+    private static void ScanCompatAssistant(ScanContext c)
+    {
+        foreach (var user in Users(c))
+        {
+            var path = Join(user.BasePath,
+                "Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Compatibility Assistant\\Store");
+            using var key = Open(user.Hive, path);
+            if (key is null) continue;
+            foreach (var name in key.GetValueNames())
+            {
+                if (name.Length == 0) continue;
+                if (!MissingPath(name, false, out var removable)) continue;
+                c.AddValue("CompatAssistant", user.Hive, user.Label, path, name,
+                    "兼容性助手记录的目标已不存在: " + name, !removable, removable);
+            }
+        }
+    }
+
+    /// <summary>AppCompatFlags\Layers：值名是被套用兼容性设置的程序路径。</summary>
+    private static void ScanCompatLayers(ScanContext c)
+    {
+        foreach (var user in Users(c))
+        {
+            var path = Join(user.BasePath, "Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers");
+            ScanCompatLayersKey(c, user.Hive, user.Label, path);
+        }
+        foreach (var relative in new[]
+        {
+            "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers",
+            "SOFTWARE\\WOW6432Node\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers"
+        })
+        {
+            ScanCompatLayersKey(c, RegHiveKind.LocalMachine, "HKEY_LOCAL_MACHINE", relative);
+        }
+    }
+
+    private static void ScanCompatLayersKey(ScanContext c, RegHiveKind hive, string label, string path)
+    {
+        using var key = Open(hive, path);
+        if (key is null) return;
+        foreach (var name in key.GetValueNames())
+        {
+            if (name.Length == 0) continue;
+            if (!MissingPath(name, false, out var removable)) continue;
+            c.AddValue("CompatLayers", hive, label, path, name,
+                "兼容性设置指向的程序已不存在: " + name, !removable, removable);
+        }
+    }
+
+    /// <summary>FileExts\OpenWithProgids：ProgID 在 HKCR 里已不存在，说明注册它的程序被卸载了。</summary>
+    private static void ScanOpenWith(ScanContext c)
+    {
+        foreach (var user in Users(c))
+        {
+            var root = Join(user.BasePath, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts");
+            using var exts = Open(user.Hive, root);
+            if (exts is null) continue;
+            foreach (var ext in exts.GetSubKeyNames())
+            {
+                var keyPath = Join(root, ext + "\\OpenWithProgids");
+                using var progids = Open(user.Hive, keyPath);
+                if (progids is null) continue;
+                foreach (var name in progids.GetValueNames())
+                {
+                    if (name.Length == 0) continue;
+                    if (ClassExists(c, name)) continue;
+                    c.AddValue("OpenWith", user.Hive, user.Label, keyPath, name,
+                        "打开方式指向的 ProgID 已不存在: " + name);
+                }
             }
         }
     }
