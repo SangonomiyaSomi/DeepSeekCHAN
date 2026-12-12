@@ -144,7 +144,9 @@
         "ContextMenu": "无效的右键菜单项",
         "CompatAssistant": "兼容性助手记录",
         "CompatLayers": "兼容性层设置",
-        "OpenWith": "打开方式残留"
+        "OpenWith": "打开方式残留",
+        "ServiceDll": "服务/驱动 DLL 失效",
+        "InstallerFolders": "安装目录残留"
       },
       "CleanHint": "按 WRC 规则的内置类别扫描失效项。默认不备份、不创建还原点，可在“设置”中更改；用户范围默认所有用户。",
       "TabClean": "注册表清理",
@@ -183,12 +185,14 @@
         "Ifeo": "检查 Image File Execution Options 的 Debugger 路径是否存在。",
         "EmptyKey": "查找当前用户 Classes 下没有值也没有子键的扩展名键。",
         "App": "检查用户软件设置中记录的安装路径是否已失效。",
-        "Services": "检查服务 ImagePath 与 svchost 的 ServiceDll 是否仍然存在。",
+        "Services": "检查服务的 ImagePath 可执行文件是否仍然存在。",
         "MuiCache": "检查 MUI 缓存中已不存在的程序路径。",
         "ContextMenu": "检查右键菜单处理器引用的 CLSID 是否还存在。",
         "CompatAssistant": "清理兼容性助手 Store 中指向已删除程序的记录（值名就是程序的完整路径）。",
         "CompatLayers": "清理 AppCompatFlags\\Layers 中指向已不存在程序的兼容性设置。",
-        "OpenWith": "清理 FileExts\\OpenWithProgids 里指向已卸载程序的 ProgID 项。"
+        "OpenWith": "清理 FileExts\\OpenWithProgids 里指向已卸载程序的 ProgID 项。",
+        "ServiceDll": "检查系统服务与驱动的 Parameters\\ServiceDll 以及 Extension 扩展 DLL 是否仍然存在。",
+        "InstallerFolders": "检查 Windows Installer 登记的安装目录（Installer\\Folders）是否已被删除。"
       },
       "Settings": {
         "Title": "注册表清理设置",

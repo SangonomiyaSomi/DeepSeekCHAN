@@ -144,7 +144,9 @@
         "ContextMenu": "Invalid context menu entries",
         "CompatAssistant": "Compatibility Assistant records",
         "CompatLayers": "Compatibility layers",
-        "OpenWith": "Open-with leftovers"
+        "OpenWith": "Open-with leftovers",
+        "ServiceDll": "Invalid service/driver DLL",
+        "InstallerFolders": "Leftover install folders"
       },
       "CleanHint": "Scans invalid entries across the built-in WRC-style categories. No backup or restore point by default; user scope defaults to all users.",
       "TabClean": "Registry cleanup",
@@ -183,12 +185,14 @@
         "Ifeo": "Checks whether Image File Execution Options Debugger paths exist.",
         "EmptyKey": "Finds extension keys under the current user Classes hive with no values and no subkeys.",
         "App": "Checks install paths recorded in user software settings.",
-        "Services": "Checks service ImagePath and svchost ServiceDll paths.",
+        "Services": "Checks whether each service's ImagePath executable still exists.",
         "MuiCache": "Checks MUI cache entries for missing program paths.",
         "ContextMenu": "Checks whether CLSIDs referenced by context-menu handlers still exist.",
         "CompatAssistant": "Removes Compatibility Assistant Store entries whose program path no longer exists (the value name is the full path).",
         "CompatLayers": "Removes AppCompatFlags\\Layers entries that point to programs that no longer exist.",
-        "OpenWith": "Removes FileExts\\OpenWithProgids values whose ProgID is no longer registered."
+        "OpenWith": "Removes FileExts\\OpenWithProgids values whose ProgID is no longer registered.",
+        "ServiceDll": "Checks whether Parameters\\ServiceDll and the Extension DLL list of each service or driver still exist.",
+        "InstallerFolders": "Checks whether folders registered by Windows Installer (Installer\\Folders) still exist."
       },
       "Settings": {
         "Title": "Registry cleanup settings",

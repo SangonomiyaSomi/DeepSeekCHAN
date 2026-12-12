@@ -31,6 +31,8 @@ public static class RegistryScanner
         new("CompatLayers", "L.Registry.Cat.CompatLayers", "L.Registry.CatDesc.CompatLayers"),
         new("OpenWith", "L.Registry.Cat.OpenWith", "L.Registry.CatDesc.OpenWith"),
         new("ContextMenu", "L.Registry.Cat.ContextMenu", "L.Registry.CatDesc.ContextMenu"),
+        new("ServiceDll", "L.Registry.Cat.ServiceDll", "L.Registry.CatDesc.ServiceDll"),
+        new("InstallerFolders", "L.Registry.Cat.InstallerFolders", "L.Registry.CatDesc.InstallerFolders"),
     ];
 
     public static async Task<List<RegistryIssue>> ScanAsync(
@@ -114,6 +116,8 @@ public static class RegistryScanner
                     case "CompatLayers": ScanCompatLayers(context); break;
                     case "OpenWith": ScanOpenWith(context); break;
                     case "ContextMenu": ScanContextMenu(context); break;
+                    case "ServiceDll": ScanServiceDll(context); break;
+                    case "InstallerFolders": ScanInstallerFolders(context); break;
                 }
             }
             catch (OperationCanceledException) { throw; }
@@ -697,20 +701,67 @@ public static class RegistryScanner
             using var key = Open(RegHiveKind.LocalMachine, rootPath + "\\" + name);
             if (key is null) continue;
             var start = Dword(key, "Start");
-            if (start is < 2) continue;
+            // 服务 DLL 与扩展 DLL 由 ServiceDll 分类负责；这里只看可执行映像，禁用服务（Start=4）跳过。
+            if (start is >= 4) continue;
             var image = Value(key, "ImagePath");
             if (MissingPath(image, true, out var removable))
             {
                 c.AddValue("Services", RegHiveKind.LocalMachine, "HKEY_LOCAL_MACHINE", rootPath + "\\" + name,
                     "ImagePath", "服务程序不存在: " + image, !removable, removable);
-                continue;
             }
-            using var parameters = Open(RegHiveKind.LocalMachine, rootPath + "\\" + name + "\\Parameters");
-            var dll = parameters is null ? null : Value(parameters, "ServiceDll");
-            if (MissingPath(dll, true, out removable))
-                c.AddValue("Services", RegHiveKind.LocalMachine, "HKEY_LOCAL_MACHINE",
-                    rootPath + "\\" + name + "\\Parameters", "ServiceDll",
-                    "服务 DLL 不存在: " + dll, !removable, removable);
+        }
+    }
+
+    /// <summary>服务/驱动的 Parameters\\ServiceDll 与 Extension（扩展 DLL 列表）指向的文件失效。</summary>
+    private static void ScanServiceDll(ScanContext c)
+    {
+        const string rootPath = "SYSTEM\\CurrentControlSet\\Services";
+        using var root = Open(RegHiveKind.LocalMachine, rootPath);
+        if (root is null) return;
+        foreach (var name in root.GetSubKeyNames())
+        {
+            var parametersPath = rootPath + "\\" + name + "\\Parameters";
+            using var parameters = Open(RegHiveKind.LocalMachine, parametersPath);
+            if (parameters is null) continue;
+
+            var dll = Value(parameters, "ServiceDll");
+            if (!string.IsNullOrWhiteSpace(dll) && MissingPath(dll, true, out var removable))
+            {
+                c.AddValue("ServiceDll", RegHiveKind.LocalMachine, "HKEY_LOCAL_MACHINE", parametersPath,
+                    "ServiceDll", "服务/驱动 DLL 不存在: " + dll, !removable, removable);
+            }
+
+            if (parameters.GetValue("Extension") is string[] extensions)
+            {
+                foreach (var item in extensions)
+                {
+                    if (string.IsNullOrWhiteSpace(item)) continue;
+                    if (!MissingPath(item, true, out var extRemovable)) continue;
+                    c.AddValue("ServiceDll", RegHiveKind.LocalMachine, "HKEY_LOCAL_MACHINE", parametersPath,
+                        "Extension", "服务扩展 DLL 不存在: " + item, !extRemovable, extRemovable);
+                }
+            }
+        }
+    }
+
+    /// <summary>Installer\\Folders：值名是安装程序登记过的目录，目录已不存在即为卸载残留。</summary>
+    private static void ScanInstallerFolders(ScanContext c)
+    {
+        foreach (var path in new[]
+        {
+            "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Installer\\Folders",
+            "SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Installer\\Folders"
+        })
+        {
+            using var key = Open(RegHiveKind.LocalMachine, path);
+            if (key is null) continue;
+            foreach (var directory in key.GetValueNames())
+            {
+                if (directory.Length == 0) continue;
+                if (!MissingPath(directory, false, out var removable)) continue;
+                c.AddValue("InstallerFolders", RegHiveKind.LocalMachine, "HKEY_LOCAL_MACHINE", path,
+                    directory, "安装目录已不存在: " + directory, !removable, removable);
+            }
         }
     }
 
