@@ -1055,7 +1055,7 @@ public static class GpuInfoProvider
                     if ((entry.Flags & 0x8) != 0) flags.Add("Host-Cached");
                     if ((entry.Flags & 0x10) != 0) flags.Add("Lazily-Allocated");
                     if ((entry.Flags & 0x20) != 0) flags.Add("Protected");
-                    items.Add(new HardwareItem(group, "L.Hardware.Adv.VkHeap",
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.VkHeapRow",
                         "Memory " + (++memoryIndex) + "\t" + (entry.Size / 1024 / 1024) + " MB\t" + (flags.Count == 0 ? "—" : string.Join(", ", flags))));
                 }
 
@@ -1069,12 +1069,13 @@ public static class GpuInfoProvider
                     if ((queue.Flags & 0x4) != 0) capabilities.Add("Transfer");
                     if ((queue.Flags & 0x8) != 0) capabilities.Add("Sparse Resources");
                     if ((queue.Flags & 0x10) != 0) capabilities.Add("Protected");
-                    items.Add(new HardwareItem(group, "L.Hardware.Adv.VkQueueFamily",
-                        "Family " + (++family) + " Capabilities\t" + (capabilities.Count == 0 ? "—" : string.Join(", ", capabilities))));
-                    items.Add(new HardwareItem(group, "L.Hardware.Adv.VkQueueFamily", "Family " + family + " Queue Count\t" + queue.QueueCount));
-                    items.Add(new HardwareItem(group, "L.Hardware.Adv.VkQueueFamily", "Family " + family + " Timestamp Bits\t" + queue.TimestampBits));
-                    items.Add(new HardwareItem(group, "L.Hardware.Adv.VkQueueFamily",
-                        "Family " + family + " Image Transfer Granularity\t" + queue.GranularityW + " x " + queue.GranularityH + " x " + queue.GranularityD));
+                    // 队列族一行一条：家族 / 能力 / 队列数 / 时间戳位 / 粒度，界面按表格对齐。
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.VkQueueRow",
+                        "Family " + (++family)
+                        + "\t" + (capabilities.Count == 0 ? "—" : string.Join(", ", capabilities))
+                        + "\t" + queue.QueueCount
+                        + "\t" + queue.TimestampBits
+                        + "\t" + queue.GranularityW + " x " + queue.GranularityH + " x " + queue.GranularityD));
                 }
 
                 items.Add(new HardwareItem(group, "H:L.Hardware.Adv.VkSectionFeatures", string.Empty));

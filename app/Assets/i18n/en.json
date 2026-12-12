@@ -1875,7 +1875,13 @@
         "VkFeature:inheritedQueries": "inheritedQueries",
         "UlpsEnabled": "Enabled",
         "UlpsDisabled": "Disabled",
-        "UlpsUnsupported": "Not supported"
+        "UlpsUnsupported": "Not supported",
+        "VkHeapSize": "Size",
+        "VkHeapFlags": "Flags",
+        "VkQueueCaps": "Capabilities",
+        "VkQueueCountLabel": "Queue Count",
+        "VkQueueTimestamp": "Timestamp Bits",
+        "VkQueueGranularity": "Image Transfer Granularity"
       },
       "AdvGeneral": "General",
       "AdvAmdBios": "AMD BIOS",
