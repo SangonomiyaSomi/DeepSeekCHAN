@@ -1080,21 +1080,20 @@ public static class GpuInfoProvider
                 items.Add(new HardwareItem(group, "H:L.Hardware.Adv.VkSectionFeatures", string.Empty));
                 foreach (var feature in vulkanDevice.Features)
                 {
-                    items.Add(new HardwareItem(group, "H:L.Hardware.Adv.VkFeature:" + feature.Name, YesNo(feature.Value)));
+                    // 特性是普通行（名称 + Yes/No），不要用 H: 前缀，否则会变成只有标题没有值。
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.VkFeature:" + feature.Name, YesNo(feature.Value)));
                 }
 
                 items.Add(new HardwareItem(group, "H:L.Hardware.Adv.VkSectionInstanceExtensions", string.Empty));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.VkCount", vulkanDevice.InstanceExtensions.Count.ToString()));
                 foreach (var extension in vulkanDevice.InstanceExtensions)
                 {
-                    items.Add(new HardwareItem(group, "L.Hardware.Adv.VkExtension", extension.Name + "\t" + extension.Version));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.VkExtensionRow", extension.Name + "\t" + extension.Version));
                 }
 
                 items.Add(new HardwareItem(group, "H:L.Hardware.Adv.VkSectionDeviceExtensions", string.Empty));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.VkCount", vulkanDevice.DeviceExtensions.Count.ToString()));
                 foreach (var extension in vulkanDevice.DeviceExtensions)
                 {
-                    items.Add(new HardwareItem(group, "L.Hardware.Adv.VkExtension", extension.Name + "\t" + extension.Version));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.VkExtensionRow", extension.Name + "\t" + extension.Version));
                 }
                 break;
             }
