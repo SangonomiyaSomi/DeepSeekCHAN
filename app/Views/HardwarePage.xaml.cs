@@ -809,10 +809,12 @@ public sealed partial class HardwarePage : Page
                     LineHeight = 20,
                     LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
                     Margin = new Thickness(0, 0, 16, 2),
-                    Foreground = isFalse
-                        ? new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 236, 72, 72))
-                        : null,
                 };
+                // 注意：Foreground 赋 null 会变成“无画刷”直接渲染成透明，所以只在“否”时显式设置。
+                if (isFalse)
+                {
+                    text.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 236, 72, 72));
+                }
                 Grid.SetRow(text, rowIndex);
                 Grid.SetColumn(text, column);
                 grid.Children.Add(text);

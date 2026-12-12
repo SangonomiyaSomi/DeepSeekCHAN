@@ -716,7 +716,7 @@ public static class GpuInfoProvider
                 var caps9 = GraphicsCaps.D3D9(dxgiIndex);
                 if (caps9 is null)
                 {
-                    items.Add(new HardwareItem(group, "L.Hardware.Adv.DxState", "不支持"));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.Dx9Unavailable", Loc.Get("L.Hardware.Adv.Dx9Unavailable")));
                     break;
                 }
 

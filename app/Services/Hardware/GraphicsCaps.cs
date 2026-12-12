@@ -10,7 +10,7 @@ namespace DeepSeekCHAN.Services.Hardware;
 /// </summary>
 internal static class GraphicsCaps
 {
-    public sealed record AdapterMemory(string Name, long DedicatedVideo, long DedicatedSystem, long SharedSystem, uint VendorId, uint DeviceId);
+    public sealed record AdapterMemory(string Name, long DedicatedVideo, long DedicatedSystem, long SharedSystem, uint VendorId, uint DeviceId, string DeviceName);
 
     public sealed record D3D9Caps(uint VertexShaderVersion, uint PixelShaderVersion, uint MaxTextureWidth, uint MaxTextureHeight,
         uint MaxVolumeExtent, uint MaxTextureRepeat, uint MaxTextureAspectRatio, uint MaxAnisotropy, uint MaxTextureBlendStages,
@@ -54,7 +54,8 @@ internal static class GraphicsCaps
                     if (adapter.GetDesc1(out var desc) == 0)
                     {
                         result = new AdapterMemory(desc.Description ?? string.Empty, (long)desc.DedicatedVideoMemory,
-                            (long)desc.DedicatedSystemMemory, (long)desc.SharedSystemMemory, desc.VendorId, desc.DeviceId);
+                            (long)desc.DedicatedSystemMemory, (long)desc.SharedSystemMemory, desc.VendorId, desc.DeviceId,
+                            desc.DeviceName ?? string.Empty);
                     }
                     Marshal.ReleaseComObject(adapter);
                 }
@@ -113,11 +114,65 @@ internal static class GraphicsCaps
             var vtbl = Marshal.ReadIntPtr(d3d9);
             // IDirect3D9::GetDeviceCaps 是第 15 个方法（索引 14）。
             var getCaps = Marshal.GetDelegateForFunctionPointer<GetDeviceCapsDelegate>(Marshal.ReadIntPtr(vtbl, 14 * IntPtr.Size));
+            // D3D9 的适配器序号不一定等于 DXGI 序号（Optimus 机器上默认适配器可能是独显），
+            // 先用 GetAdapterIdentifier 按设备名反查真正的序号。
+            var ordinal = (uint)Math.Max(adapterIndex, 0);
+            var wanted = AdapterAt(adapterIndex)?.Name;
+            var matchedAdapter = false;
+            if (!string.IsNullOrWhiteSpace(wanted))
+            {
+                try
+                {
+                    // IDirect3D9：QueryInterface/AddRef/Release(0-2) + RegisterSoftwareDevice(3) + GetAdapterCount(4) + GetAdapterIdentifier(5)
+                    var getIdentifier = Marshal.GetDelegateForFunctionPointer<GetAdapterIdentifierDelegate>(Marshal.ReadIntPtr(vtbl, 5 * IntPtr.Size));
+                    for (uint candidate = 0; candidate < 8; candidate++)
+                    {
+                        // D3DADAPTER_IDENTIFIER9 约 1108 字节，宁大勿小，避免越界写坏托管堆。
+                        var identifier = new byte[2048];
+                        var idHandle = GCHandle.Alloc(identifier, GCHandleType.Pinned);
+                        try
+                        {
+                            if (getIdentifier(d3d9, candidate, 0, idHandle.AddrOfPinnedObject()) != 0) continue;
+                        }
+                        finally
+                        {
+                            idHandle.Free();
+                        }
+                        // D3DADAPTER_IDENTIFIER9：Driver[512] + Description[512] + DeviceName[32] + DriverVersion(12) + VendorId/DeviceId/SubSysId/Revision
+                        // Driver[512] + Description[512] + DeviceName[32] = 1056，DriverVersion 8 字节 → VendorId 1064、DeviceId 1068。
+                        var vendorId = BitConverter.ToUInt32(identifier, 1064);
+                        var deviceId = BitConverter.ToUInt32(identifier, 1068);
+                        var adapterInfo = AdapterAt(adapterIndex);
+                        var matches = adapterInfo is not null && vendorId == adapterInfo.VendorId && deviceId == adapterInfo.DeviceId;
+                        if (!matches)
+                        {
+                            var description = System.Text.Encoding.ASCII.GetString(identifier, 512, 512).TrimEnd((char)0).Trim();
+                            matches = description.Length > 0 && wanted.Length > 0 &&
+                                      (description.Contains(wanted, StringComparison.OrdinalIgnoreCase) ||
+                                       wanted.Contains(description, StringComparison.OrdinalIgnoreCase));
+                        }
+                        if (matches)
+                        {
+                            ordinal = candidate;
+                            matchedAdapter = true;
+                            break;
+                        }
+                    }
+                }
+                catch
+                {
+                    // 取不到就退回原序号。
+                }
+
+                // 混合显卡机器上 D3D9 可能根本不枚举集显（Optimus），此时宁可留空也不冒充独显的 caps。
+                if (!matchedAdapter) return null;
+            }
+
             var caps = new byte[256];
             var handle = GCHandle.Alloc(caps, GCHandleType.Pinned);
             try
             {
-                var hr = getCaps(d3d9, (uint)adapterIndex, 1 /* D3DDEVTYPE_HAL */, handle.AddrOfPinnedObject());
+                var hr = getCaps(d3d9, ordinal, 1 /* D3DDEVTYPE_HAL */, handle.AddrOfPinnedObject());
                 if (hr != 0) return null;
             }
             finally
@@ -742,6 +797,8 @@ private static OpenClInfo? OpenClFor(IntPtr platform, IntPtr device)
         public nuint SharedSystemMemory;
         public long AdapterLuid;
         public uint Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string DeviceName;
     }
 
     // COM 接口必须按真实 vtable 顺序声明全部前置方法，否则后面的槽位会错位。
@@ -1169,6 +1226,9 @@ private static OpenClInfo? OpenClFor(IntPtr platform, IntPtr device)
         0x69 => "6.9",
         _ => "—",
     };
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int GetAdapterIdentifierDelegate(IntPtr self, uint adapter, uint flags, IntPtr identifier);
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate int CheckFeatureSupportDelegate(IntPtr self, int feature, IntPtr data, uint size);

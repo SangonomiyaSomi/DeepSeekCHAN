@@ -1809,7 +1809,8 @@
         "VkSectionSparse": "Sparse 属性",
         "VkSectionMemory": "显存",
         "NeedsPci": "—（需 PCI 配置空间）",
-        "InternalDac": "内部 DAC（400MHz）"
+        "InternalDac": "内部 DAC（400MHz）",
+        "Dx9Unavailable": "不支持（D3D9 未枚举此适配器）"
       },
       "AdvGeneral": "常规",
       "AdvAmdBios": "AMD BIOS",

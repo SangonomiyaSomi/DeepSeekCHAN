@@ -1809,7 +1809,8 @@
         "VkSectionSparse": "Sparse Properties",
         "VkSectionMemory": "Memory",
         "NeedsPci": "— (needs PCI config space)",
-        "InternalDac": "Internal DAC (400MHz)"
+        "InternalDac": "Internal DAC (400MHz)",
+        "Dx9Unavailable": "Not supported (adapter not exposed to D3D9)"
       },
       "AdvGeneral": "General",
       "AdvAmdBios": "AMD BIOS",
