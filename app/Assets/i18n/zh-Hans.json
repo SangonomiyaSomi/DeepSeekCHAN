@@ -1875,7 +1875,13 @@
         "VkFeature:inheritedQueries": "inheritedQueries",
         "UlpsEnabled": "已启用",
         "UlpsDisabled": "已禁用",
-        "UlpsUnsupported": "不支持"
+        "UlpsUnsupported": "不支持",
+        "VkHeapSize": "大小",
+        "VkHeapFlags": "属性",
+        "VkQueueCaps": "能力",
+        "VkQueueCountLabel": "队列数",
+        "VkQueueTimestamp": "时间戳位数",
+        "VkQueueGranularity": "图像传输粒度"
       },
       "AdvGeneral": "常规",
       "AdvAmdBios": "AMD BIOS",

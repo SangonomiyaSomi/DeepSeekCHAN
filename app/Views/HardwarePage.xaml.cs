@@ -568,6 +568,38 @@ public sealed partial class HardwarePage : Page
                 continue;
             }
 
+            if (item.LabelKey == "H:L.Hardware.Adv.VkSectionMemory")
+            {
+                var rows = new List<string[]>();
+                while (index + 1 + rows.Count < items.Count && items[index + 1 + rows.Count].LabelKey == "L.Hardware.Adv.VkHeapRow")
+                {
+                    rows.Add(items[index + 1 + rows.Count].Value.Split('\t'));
+                }
+
+                AddTable(stack, Loc.Get(item.LabelKey[2..]),
+                    [Loc.Get("L.Hardware.Adv.VkHeap"), Loc.Get("L.Hardware.Adv.VkHeapSize"), Loc.Get("L.Hardware.Adv.VkHeapFlags")],
+                    rows, [false, false, true]);
+                index += rows.Count;
+                continue;
+            }
+
+            if (item.LabelKey == "H:L.Hardware.Adv.VkSectionQueues")
+            {
+                var rows = new List<string[]>();
+                while (index + 1 + rows.Count < items.Count && items[index + 1 + rows.Count].LabelKey == "L.Hardware.Adv.VkQueueRow")
+                {
+                    rows.Add(items[index + 1 + rows.Count].Value.Split('\t'));
+                }
+
+                AddTable(stack, Loc.Get(item.LabelKey[2..]),
+                    [Loc.Get("L.Hardware.Adv.VkQueueFamily"), Loc.Get("L.Hardware.Adv.VkQueueCaps"),
+                     Loc.Get("L.Hardware.Adv.VkQueueCountLabel"), Loc.Get("L.Hardware.Adv.VkQueueTimestamp"),
+                     Loc.Get("L.Hardware.Adv.VkQueueGranularity")],
+                    rows, [false, true, false, false, false]);
+                index += rows.Count;
+                continue;
+            }
+
             if (item.LabelKey is "H:L.Hardware.Adv.VkSectionInstanceExtensions" or "H:L.Hardware.Adv.VkSectionDeviceExtensions")
             {
                 var count = 0;
@@ -592,12 +624,12 @@ public sealed partial class HardwarePage : Page
                 }
 
                 AddExtensionCell(table, Loc.Get("L.Hardware.Adv.VkExtension"), 0, 0, true);
-                AddExtensionCell(table, Loc.Get("L.Hardware.Adv.VkVersion"), 0, 1, true);
+                AddExtensionCell(table, Loc.Get("L.Hardware.Adv.VkVersion"), 0, 1, true, true);
                 for (var row = 0; row < count; row++)
                 {
                     var parts = items[index + 1 + row].Value.Split('\t');
                     AddExtensionCell(table, parts[0], row + 1, 0, false);
-                    AddExtensionCell(table, parts.Length > 1 ? parts[1] : string.Empty, row + 1, 1, false);
+                    AddExtensionCell(table, parts.Length > 1 ? parts[1] : string.Empty, row + 1, 1, false, true);
                 }
 
                 stack.Children.Add(table);
@@ -614,7 +646,47 @@ public sealed partial class HardwarePage : Page
         }
     }
 
-    private static void AddExtensionCell(Grid table, string text, int row, int column, bool header)
+    /// <summary>通用小表格：标题 + 表头 + 若干行；stretch 为真的列占用剩余宽度。</summary>
+    private static void AddTable(StackPanel stack, string title, string[] headers, List<string[]> rows, bool[] stretch)
+    {
+        stack.Children.Add(new TextBlock
+        {
+            Text = title,
+            Style = (Style)Application.Current.Resources["SectionTitleText"],
+            Margin = new Thickness(0, 10, 0, 2),
+        });
+
+        var table = new Grid { ColumnSpacing = 24, Margin = new Thickness(0, 2, 0, 0) };
+        for (var column = 0; column < headers.Length; column++)
+        {
+            table.ColumnDefinitions.Add(new ColumnDefinition
+            {
+                Width = stretch[column] ? new GridLength(1, GridUnitType.Star) : GridLength.Auto,
+            });
+        }
+
+        for (var row = 0; row <= rows.Count; row++)
+        {
+            table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        }
+
+        for (var column = 0; column < headers.Length; column++)
+        {
+            AddExtensionCell(table, headers[column], 0, column, true);
+        }
+
+        for (var row = 0; row < rows.Count; row++)
+        {
+            for (var column = 0; column < headers.Length; column++)
+            {
+                AddExtensionCell(table, column < rows[row].Length ? rows[row][column] : string.Empty, row + 1, column, false);
+            }
+        }
+
+        stack.Children.Add(table);
+    }
+
+    private static void AddExtensionCell(Grid table, string text, int row, int column, bool header, bool rightAlign = false)
     {
         var cell = new TextBlock
         {
@@ -626,7 +698,7 @@ public sealed partial class HardwarePage : Page
         {
             cell.Style = (Style)Application.Current.Resources["QuietText"];
         }
-        if (column == 1)
+        if (rightAlign)
         {
             cell.HorizontalAlignment = HorizontalAlignment.Right;
         }
