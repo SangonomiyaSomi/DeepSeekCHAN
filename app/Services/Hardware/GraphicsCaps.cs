@@ -511,7 +511,7 @@ private static OpenClInfo? OpenClFor(IntPtr platform, IntPtr device)
                 }
             }
 
-            string Yes(ulong? value) => value is null ? "—" : value.Value != 0 ? "是" : "否";
+            string Yes(ulong? value) => value is null ? "—" : Loc.Get(value.Value != 0 ? "L.Common.Yes" : "L.Common.No");
             string MB(ulong? value) => value is null || value == 0 ? "—" : (value.Value / 1024 / 1024) + " MB";
             string Size(ulong? value) => value is null || value == 0 ? "—"
                 : value.Value < 1024 ? value.Value + " Bytes"
@@ -631,6 +631,57 @@ private static OpenClInfo? OpenClFor(IntPtr platform, IntPtr device)
     /// <summary>用 D3D11 视频设备枚举解码配置（DXVA）。</summary>
     private static readonly Dictionary<int, List<VideoDecoder>> _decodersByAdapter = [];
 
+    /// <summary>GPU-Z 解码配置 GUID 名称表（取自 GPU-Z 2.72 的 AMD/NVIDIA DXVA 导出）。</summary>
+    private static readonly Dictionary<string, string> DecoderNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["b8be4ccb-cf53-46ba-8d59-d6b8a6da5d2a"] = "AV1 Profile 0 (main)",
+        ["84ad67f6-4c21-419a-9f0b-24f0578906c1"] = "Encode engine interface (AMD)",
+        ["c58b9a06-7e89-11e1-bb00-70b34824019b"] = "Engine interface (AMD)",
+        ["914c84a3-4078-4fa9-984c-e2f262cb5c9c"] = "Engine interface (NVIDIA)",
+        ["32fcfe3f-de46-4a49-861b-ac71110649d5"] = "H.264 multiview",
+        ["9901ccd3-ca12-4b7e-867a-e2223d9255c3"] = "H.264 multiview variable-length",
+        ["f9aaccbb-c2b6-4cfc-8779-5707b1760552"] = "H.264 stereo high profile",
+        ["d79be8da-0cf1-4c81-b82a-69a4e236f43d"] = "H.264 stereo high profile, mbs",
+        ["1b81be68-a0c7-11d3-b984-00c04f2e73c5"] = "H.264 variable-length, no film grain",
+        ["4245f676-2bbc-4166-a0bb-54e7b849c380"] = "H.264 variable-length, no film grain, Flash",
+        ["107af0e0-ef1a-4d19-aba8-67a163073d13"] = "HEVC Main 10 profile",
+        ["1a72925f-0c2c-4f15-96fb-b17d1473603f"] = "HEVC Main 12 profile",
+        ["0dabeffa-4458-4602-bc03-0795659d617c"] = "HEVC Main 4:4:4 10 profile",
+        ["9798634d-fe9d-48e5-b4da-dbec45b3df01"] = "HEVC Main 4:4:4 12 profile",
+        ["4008018f-f537-4b36-98cf-61af8a2c1a33"] = "HEVC Main 4:4:4 profile",
+        ["15df9b21-06c4-47f1-841e-a67c97d7f312"] = "HEVC Main 8 MultiView (NVIDIA)",
+        ["5b11d51b-2f4c-4452-bcc3-09f2a1160cc0"] = "HEVC Main profile",
+        ["d1c20509-ae7b-4e72-ae3b-49f88d58992f"] = "MJPEG variable-length (AMD)",
+        ["33fcfe41-de46-4a49-861b-ac71110649d5"] = "MJPEG variable-length (NVIDIA)",
+        ["6f3ec719-3735-42cc-8063-65cc3cb36616"] = "MPEG-1 variable-length, no D pictures",
+        ["86695f12-340e-4f04-9fd3-9253dd327460"] = "MPEG-2 & MPEG-1 variable-length",
+        ["ee27417f-5e28-4e65-beea-1d26b508adc9"] = "MPEG-2 variable-length",
+        ["9947ec6f-689b-11dc-a320-0019dbbc4184"] = "MPEG-4 Part 2 bitstream (NVIDIA)",
+        ["ed418a9f-010d-4eda-9ae3-9a65358d8d2e"] = "MPEG-4 Part 2 variable-length, Simple & Adv. Profile, no GMC",
+        ["efd64d74-c9e8-41d7-a5e9-e9b0e39fa319"] = "MPEG-4 Part 2 variable-length, Simple Profile",
+        ["6affd11e-1d96-42b1-a215-93a31f09a53d"] = "NVENC engine interface",
+        ["8a1a1031-29bc-46d0-a007-e9b092ca6767"] = "Optical Flow engine interface",
+        ["1b81bea3-a0c7-11d3-b984-00c04f2e73c5"] = "VC-1 variable-length",
+        ["1b81bea4-a0c7-11d3-b984-00c04f2e73c5"] = "VC-1 variable-length 2010",
+        ["463707f8-a1d0-4585-876d-83aa6d60b89e"] = "VP9 profile 0",
+        ["a4c749ef-6ecf-48aa-8448-50a7a1165ff7"] = "VP9 profile 2 10-bit",
+        ["dda19dc7-93b5-49f5-a9b3-2bda28a2ce6e"] = "VP9 profile 2 12-bit",
+        ["00000000-0000-0000-0000-000000000000"] = "Unknown",
+        ["2db154b6-dbb2-4079-a3ff-60d7a898a6ab"] = "Unknown",
+        ["514a356c-7027-4aff-8a60-afd2c1f672f1"] = "Unknown",
+        ["5ef7d40d-5b96-49e7-b419-23342094a4cf"] = "Unknown",
+        ["65d1fa41-58af-453a-9cab-5d981156da9f"] = "Unknown",
+        ["6719b6fb-5cad-4acb-b00a-f3bfdec38727"] = "Unknown",
+        ["725ad240-786c-471e-ad3c-38f739936517"] = "Unknown",
+        ["95664ff5-9e03-4c74-bb4f-9178d6035e58"] = "Unknown",
+        ["c152ca8f-738c-461b-ad89-fc292cf8f162"] = "Unknown",
+        ["c74a3fd0-d713-4581-a02e-8edfb112ace3"] = "Unknown",
+        ["ca15d19a-2b48-43d6-979e-7a6e9c802ff8"] = "Unknown",
+        ["ea72396a-67ec-4781-bede-56f498f04ef2"] = "Unknown",
+    };
+    /// <summary>按 GUID 取解码配置的显示名（未知则 Unknown）。</summary>
+    public static string DecoderName(string guid) => DecoderNames.TryGetValue(guid, out var name) ? name : "Unknown";
+
     public static List<VideoDecoder> VideoDecoders(int adapterIndex = 0)
     {
         lock (_decodersByAdapter)
@@ -681,11 +732,20 @@ private static OpenClInfo? OpenClFor(IntPtr platform, IntPtr device)
             // ID3D11VideoDevice::GetVideoDecoderConfigCount 在 IUnknown(0-2) 之后第 12 个槽（索引 14）。
             var getConfigCount = Marshal.GetDelegateForFunctionPointer<VideoConfigCountDelegate>(Marshal.ReadIntPtr(vtbl, 14 * IntPtr.Size));
 
+            // GPU-Z 的做法：不是枚举驱动给出的 profile，而是逐个已知 GUID 去问（这样能覆盖驱动不枚举的项）。
+            var candidates = new List<Guid>();
+            foreach (var key in DecoderNames.Keys) candidates.Add(Guid.Parse(key));
+            var seen = new HashSet<Guid>(candidates);
             var count = getCount(videoDevice);
             for (uint index = 0; index < count && index < 32; index++)
             {
-                var profile = Guid.Empty;
-                if (getProfile(videoDevice, index, ref profile) != 0) continue;
+                var known = Guid.Empty;
+                if (getProfile(videoDevice, index, ref known) == 0 && seen.Add(known)) candidates.Add(known);
+            }
+
+            foreach (var candidate in candidates)
+            {
+                var profile = candidate;
                 var formats = new List<string>();
                 foreach (var (format, label) in new[] { (103u, "NV12"), (87u, "YUY2"), (100u, "P010") })
                 {
@@ -711,8 +771,16 @@ private static OpenClInfo? OpenClFor(IntPtr platform, IntPtr device)
                     uint configCount = 0;
                     matrix.Add(getConfigCount(videoDevice, ref desc, out configCount) == 0 && configCount > 0);
                 }
-                decoders.Add(new VideoDecoder(profile.ToString("D").ToUpperInvariant(), formats.Count > 0, formats, matrix));
+                // GPU-Z 只列出「有任何一项为 Yes」的配置，且名称排序：已知名称在前按字母序，Unknown 最后按 GUID。
+                if (!matrix.Any(value => value) && formats.Count == 0) continue;
+                var name = DecoderName(profile.ToString("D"));
+                decoders.Add(new VideoDecoder(name + "\t" + profile.ToString("D").ToLowerInvariant(), formats.Count > 0, formats, matrix));
             }
+
+            decoders = decoders
+                .OrderBy(decoder => decoder.Guid.StartsWith("Unknown\t", StringComparison.Ordinal) ? 1 : 0)
+                .ThenBy(decoder => decoder.Guid, StringComparer.OrdinalIgnoreCase)
+                .ToList();
         }
         catch
         {
@@ -1248,7 +1316,11 @@ private static OpenClInfo? OpenClFor(IntPtr platform, IntPtr device)
         bool Sparse3DStandard,
         bool SparseResidencyAlignedMip,
         bool SparseResidencyNonResidentStrict,
-        IReadOnlyList<(long Size, bool DeviceLocal, bool HostVisible)> Heaps);
+        IReadOnlyList<(long Size, uint Flags)> MemoryTypes,
+        IReadOnlyList<(uint Flags, uint QueueCount, uint TimestampBits, uint GranularityW, uint GranularityH, uint GranularityD)> Queues,
+        IReadOnlyList<(string Name, bool Value)> Features,
+        IReadOnlyList<(string Name, uint Version)> InstanceExtensions,
+        IReadOnlyList<(string Name, uint Version)> DeviceExtensions);
 
     private static readonly Dictionary<int, VulkanDevice?> VulkanCache = [];
 
@@ -1390,15 +1462,18 @@ private static OpenClInfo? OpenClFor(IntPtr platform, IntPtr device)
                         memoryPin.Free();
                     }
 
-                    var heaps = new List<(long, bool, bool)>();
                     // VkPhysicalDeviceMemoryProperties：memoryTypeCount(4) + memoryTypes[32]*8 = 260 起是 heapCount，heaps 从 264 起每项 16 字节。
                     var heapCount = (int)BitConverter.ToUInt32(memory, 260);
-                    for (var index = 0; index < Math.Min(heapCount, 16); index++)
+                    // memoryTypes 在偏移 4 起（每项 8 字节：propertyFlags + heapIndex）。
+                    var memoryTypes = new List<(long, uint)>();
+                    var typeCount = (int)BitConverter.ToUInt32(memory, 0);
+                    for (var index = 0; index < Math.Min(typeCount, 32); index++)
                     {
-                        var offset = 264 + index * 16;
-                        var size = BitConverter.ToInt64(memory, offset);
-                        var flags = BitConverter.ToUInt32(memory, offset + 8);
-                        heaps.Add((size, (flags & 0x1) != 0, (flags & 0x2) != 0));
+                        var offset = 4 + index * 8;
+                        var flags = BitConverter.ToUInt32(memory, offset);
+                        var heapIndex = (int)BitConverter.ToUInt32(memory, offset + 4);
+                        var size = heapIndex >= 0 && heapIndex < heapCount ? BitConverter.ToInt64(memory, 264 + heapIndex * 16) : 0;
+                        memoryTypes.Add((size, flags));
                     }
 
                     list.Add(new VulkanDevice(
@@ -1407,7 +1482,11 @@ private static OpenClInfo? OpenClFor(IntPtr platform, IntPtr device)
                         BitConverter.ToUInt32(properties, 4),
                         BitConverter.ToUInt32(properties, 12),
                         SparseFlag(0), SparseFlag(4), SparseFlag(8), SparseFlag(12), SparseFlag(16),
-                        heaps));
+                        memoryTypes,
+                        ReadQueueFamilies(library, physical),
+                        ReadFeatures(library, physical),
+                        ReadInstanceExtensions(library),
+                        ReadDeviceExtensions(library, physical)));
                 }
             }
             finally
@@ -1426,6 +1505,175 @@ private static OpenClInfo? OpenClFor(IntPtr platform, IntPtr device)
 
         return list;
     }
+
+
+    private static List<(uint Flags, uint QueueCount, uint TimestampBits, uint GranularityW, uint GranularityH, uint GranularityD)> ReadQueueFamilies(IntPtr library, IntPtr physical)
+    {
+        var result = new List<(uint, uint, uint, uint, uint, uint)>();
+        try
+        {
+            var proc = GetProcAddressNative(library, "vkGetPhysicalDeviceQueueFamilyProperties");
+            if (proc == IntPtr.Zero) return result;
+            var get = Marshal.GetDelegateForFunctionPointer<VkGetQueueFamilyPropertiesDelegate>(proc);
+            uint count = 0;
+            get(physical, ref count, IntPtr.Zero);
+            if (count == 0) return result;
+            count = Math.Min(count, 16);
+            var buffer = new byte[count * 24];
+            var pin = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+            try
+            {
+                get(physical, ref count, pin.AddrOfPinnedObject());
+            }
+            finally
+            {
+                pin.Free();
+            }
+            for (var index = 0; index < count; index++)
+            {
+                var offset = index * 24;
+                result.Add((BitConverter.ToUInt32(buffer, offset),
+                    BitConverter.ToUInt32(buffer, offset + 4),
+                    BitConverter.ToUInt32(buffer, offset + 8),
+                    BitConverter.ToUInt32(buffer, offset + 12),
+                    BitConverter.ToUInt32(buffer, offset + 16),
+                    BitConverter.ToUInt32(buffer, offset + 20)));
+            }
+        }
+        catch
+        {
+        }
+        return result;
+    }
+
+    private static readonly string[] VulkanFeatureNames =
+    [
+        "robustBufferAccess", "fullDrawIndexUint32", "imageCubeArray", "independentBlend", "geometryShader",
+        "tessellationShader", "sampleRateShading", "dualSrcBlend", "logicOp", "multiDrawIndirect",
+        "drawIndirectFirstInstance", "depthClamp", "depthBiasClamp", "fillModeNonSolid", "depthBounds",
+        "wideLines", "largePoints", "alphaToOne", "multiViewport", "samplerAnisotropy",
+        "textureCompressionETC2", "textureCompressionASTC_LDR", "textureCompressionBC", "occlusionQueryPrecise",
+        "pipelineStatisticsQuery", "vertexPipelineStoresAndAtomics", "fragmentStoresAndAtomics",
+        "shaderTessellationAndGeometryPointSize", "shaderImageGatherExtended", "shaderStorageImageExtendedFormats",
+        "shaderStorageImageMultisample", "shaderStorageImageReadWithoutFormat", "shaderStorageImageWriteWithoutFormat",
+        "shaderUniformBufferArrayDynamicIndexing", "shaderSampledImageArrayDynamicIndexing",
+        "shaderStorageBufferArrayDynamicIndexing", "shaderStorageImageArrayDynamicIndexing", "shaderClipDistance",
+        "shaderCullDistance", "shaderFloat64", "shaderInt64", "shaderInt16", "shaderResourceResidency",
+        "shaderResourceMinLod", "sparseBinding", "sparseResidencyBuffer", "sparseResidencyImage2D",
+        "sparseResidencyImage3D", "sparseResidency2Samples", "sparseResidency4Samples", "sparseResidency8Samples",
+        "sparseResidency16Samples", "sparseResidencyAliased", "variableMultisampleRate", "inheritedQueries",
+    ];
+
+    private static List<(string, bool)> ReadFeatures(IntPtr library, IntPtr physical)
+    {
+        var result = new List<(string, bool)>();
+        try
+        {
+            var proc = GetProcAddressNative(library, "vkGetPhysicalDeviceFeatures");
+            if (proc == IntPtr.Zero) return result;
+            var get = Marshal.GetDelegateForFunctionPointer<VkGetPhysicalDeviceFeaturesDelegate>(proc);
+            var buffer = new byte[VulkanFeatureNames.Length * 4];
+            var pin = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+            try
+            {
+                get(physical, pin.AddrOfPinnedObject());
+            }
+            finally
+            {
+                pin.Free();
+            }
+            for (var index = 0; index < VulkanFeatureNames.Length; index++)
+            {
+                result.Add((VulkanFeatureNames[index], BitConverter.ToUInt32(buffer, index * 4) != 0));
+            }
+        }
+        catch
+        {
+        }
+        return result;
+    }
+
+    private static List<(string, uint)> ReadInstanceExtensions(IntPtr library)
+    {
+        var result = new List<(string, uint)>();
+        try
+        {
+            var proc = GetProcAddressNative(library, "vkEnumerateInstanceExtensionProperties");
+            if (proc == IntPtr.Zero) return result;
+            var enumerate = Marshal.GetDelegateForFunctionPointer<VkEnumerateInstanceExtensionsDelegate>(proc);
+            uint count = 0;
+            if (enumerate(IntPtr.Zero, ref count, IntPtr.Zero) != 0 || count == 0) return result;
+            count = Math.Min(count, 128);
+            var buffer = new byte[count * 260];
+            var pin = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+            try
+            {
+                if (enumerate(IntPtr.Zero, ref count, pin.AddrOfPinnedObject()) != 0) return result;
+            }
+            finally
+            {
+                pin.Free();
+            }
+            for (var index = 0; index < count; index++)
+            {
+                var offset = index * 260;
+                var nameBytes = new byte[256];
+                Array.Copy(buffer, offset, nameBytes, 0, 256);
+                result.Add((System.Text.Encoding.UTF8.GetString(nameBytes).TrimEnd((char)0), BitConverter.ToUInt32(buffer, offset + 256)));
+            }
+        }
+        catch
+        {
+        }
+        return result;
+    }
+
+    private static List<(string, uint)> ReadDeviceExtensions(IntPtr library, IntPtr physical)
+    {
+        var result = new List<(string, uint)>();
+        try
+        {
+            var proc = GetProcAddressNative(library, "vkEnumerateDeviceExtensionProperties");
+            if (proc == IntPtr.Zero) return result;
+            var enumerate = Marshal.GetDelegateForFunctionPointer<VkEnumerateDeviceExtensionsDelegate>(proc);
+            uint count = 0;
+            if (enumerate(physical, IntPtr.Zero, ref count, IntPtr.Zero) != 0 || count == 0) return result;
+            count = Math.Min(count, 256);
+            var buffer = new byte[count * 260];
+            var pin = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+            try
+            {
+                if (enumerate(physical, IntPtr.Zero, ref count, pin.AddrOfPinnedObject()) != 0) return result;
+            }
+            finally
+            {
+                pin.Free();
+            }
+            for (var index = 0; index < count; index++)
+            {
+                var offset = index * 260;
+                var nameBytes = new byte[256];
+                Array.Copy(buffer, offset, nameBytes, 0, 256);
+                result.Add((System.Text.Encoding.UTF8.GetString(nameBytes).TrimEnd((char)0), BitConverter.ToUInt32(buffer, offset + 256)));
+            }
+        }
+        catch
+        {
+        }
+        return result;
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate void VkGetQueueFamilyPropertiesDelegate(IntPtr physical, ref uint count, IntPtr properties);
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate void VkGetPhysicalDeviceFeaturesDelegate(IntPtr physical, IntPtr features);
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate int VkEnumerateInstanceExtensionsDelegate(IntPtr layerName, ref uint count, IntPtr properties);
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate int VkEnumerateDeviceExtensionsDelegate(IntPtr physical, IntPtr layerName, ref uint count, IntPtr properties);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "LoadLibraryW")]
     private static extern IntPtr LoadLibraryNative(string path);
