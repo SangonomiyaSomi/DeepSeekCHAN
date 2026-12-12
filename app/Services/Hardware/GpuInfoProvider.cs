@@ -573,7 +573,7 @@ public static class GpuInfoProvider
         {
             case "AdvGeneral":
                 // 顺序与 GPU-Z 的 General 分节一致。
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.DriverDate", FormatDriverDate(DriverDateOf(adapter?.DriverDate))));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.DriverDate", FormatDriverDate(DriverDateOf(adapterIndex, adapter?.DriverDate))));
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.DchDriver", DchDriver(adapterIndex)));
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.RegistryPath", RegistryPath(adapterIndex)));
                 // 设备位置优先用 PnP 的 LocationInformation（ADL 的 BusNumber 在 APU 上不可靠）。
@@ -649,17 +649,26 @@ public static class GpuInfoProvider
             }
 
             case "AdvResizableBar":
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.BarState", "已禁用"));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.BarHardware", "不支持"));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.Above4G", "—"));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.BarInBios", "不支持"));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.CsmState", CsmState()));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.GptBoot", GptBoot()));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.Os64", Environment.Is64BitOperatingSystem ? "是" : "否"));
+            {
+                // BAR 状态与尺寸只能从 PCI 配置空间读（GPU-Z 自带内核驱动），用户态读不到的项一律留空。
+                var unknown = Loc.Get("L.Hardware.Adv.NeedsPci");
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.BarState", unknown));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.BarHardware", unknown));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.Above4G", unknown));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.BarInBios", unknown));
+                // CsmState 返回“已禁用/已启用”，GPU-Z 的问法是「CSM disabled?」，这里统一成 Yes/No。
+                var csm = CsmState();
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CsmState",
+                    csm == "—" ? "—" : Loc.Get(csm == "已禁用" ? "L.Common.Yes" : "L.Common.No")));
+                var gpt = GptBoot();
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.GptBoot",
+                    gpt == "—" ? "—" : Loc.Get(gpt == "是" ? "L.Common.Yes" : "L.Common.No")));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.Os64", Loc.Get(Environment.Is64BitOperatingSystem ? "L.Common.Yes" : "L.Common.No")));
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.UefiBoot", FirmwareType()));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.DriverSupport", "不支持"));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.BarSize", "不支持"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.DriverSupport", unknown));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.BarSize", unknown));
                 break;
+            }
 
             case "AdvWddm":
             {
@@ -684,18 +693,19 @@ public static class GpuInfoProvider
                 foreach (var decoder in decoders)
                 {
                     // 表格由页面按列渲染：名称、UUID、受支持、480p/720p/1080p/4K/8K。
-                    var if_ = decoder.Supported ? "是" : "否";
+                    // 用 1/0 传到界面，由页面按当前语言渲染「是/否」并给「否」标红。
+                    var if_ = decoder.Supported ? "1" : "0";
                     items.Add(new HardwareItem(group, "L.Hardware.Adv.DecoderRow",
                         string.Join("\t", new[]
                         {
                             DecoderName(decoder.Guid),
                             decoder.Guid.ToLowerInvariant(),
                             if_,
-                            decoder.Resolutions.Count > 0 && decoder.Resolutions[0] ? "是" : "否",
-                            decoder.Resolutions.Count > 1 && decoder.Resolutions[1] ? "是" : "否",
-                            decoder.Resolutions.Count > 2 && decoder.Resolutions[2] ? "是" : "否",
-                            decoder.Resolutions.Count > 3 && decoder.Resolutions[3] ? "是" : "否",
-                            decoder.Resolutions.Count > 4 && decoder.Resolutions[4] ? "是" : "否",
+                            decoder.Resolutions.Count > 0 && decoder.Resolutions[0] ? "1" : "0",
+                            decoder.Resolutions.Count > 1 && decoder.Resolutions[1] ? "1" : "0",
+                            decoder.Resolutions.Count > 2 && decoder.Resolutions[2] ? "1" : "0",
+                            decoder.Resolutions.Count > 3 && decoder.Resolutions[3] ? "1" : "0",
+                            decoder.Resolutions.Count > 4 && decoder.Resolutions[4] ? "1" : "0",
                         })));
                 }
                 break;
@@ -843,16 +853,19 @@ public static class GpuInfoProvider
 
             case "AdvDx10":
             {
-                var levels10 = GraphicsCaps.Levels();
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.Supported", levels10.Direct3D10 is not null ? "是" : "否"));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.FeatureLevel", levels10.Direct3D10_1 ?? levels10.Direct3D10 ?? "不支持"));
+                // D3D10 设备在混合显卡上常常建不出来；用该适配器的 D3D11 特性级别反推（10.1 即可报告 10.1）。
+                var level10 = GraphicsCaps.D3D11Level(dxgiIndex);
+                var supports10 = level10 is "10.0" or "10.1" or "11.0" or "11.1";
+                var feature10 = supports10 ? (level10 is "10.1" or "11.0" or "11.1" ? "10.1" : "10.0") : "不支持";
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.Supported", supports10 ? "是" : "否"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.FeatureLevel", feature10));
                 break;
             }
 
             case "AdvDx11":
             {
                 // 顺序完全照 GPU-Z 的 DirectX 11 分节（pro\GPU-Z\DirectX 11.txt）。
-                var level11 = GraphicsCaps.D3D11Level();
+                var level11 = GraphicsCaps.D3D11Level(dxgiIndex);
                 var f11 = GraphicsCaps.D3D11(dxgiIndex);
                 items.Add(new HardwareItem(group, "H:L.Hardware.Dx11.SecGeneral", string.Empty));
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.FeatureLevel", level11 ?? "不支持"));
@@ -997,8 +1010,49 @@ public static class GpuInfoProvider
             }
 
             case "AdvVulkan":
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.ApiVersion", caps.Vulkan));
+            {
+                // 每个适配器单独取物理设备（实例级 vkEnumerateInstanceVersion 只作兜底）。
+                var vulkanDevice = GraphicsCaps.Vulkan(dxgiIndex);
+                if (vulkanDevice is null)
+                {
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.ApiVersion", caps.Vulkan));
+                    break;
+                }
+                string Version(uint value) => ((value >> 22) & 0x7F) + "." + ((value >> 12) & 0x3FF) + "." + (value & 0xFFF);
+                string DriverVersion(uint value) => vulkanDevice.Name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase)
+                    ? ((value >> 22) & 0x3FF) + "." + ((value >> 14) & 0xFF) + "." + ((value >> 6) & 0xFF) + "." + (value & 0x3F)
+                    : ((value >> 22) & 0x3FF) + "." + ((value >> 12) & 0x3FF) + "." + (value & 0xFFF);
+                var deviceType = vulkanDevice.DeviceType switch
+                {
+                    1 => "Integrated GPU",
+                    2 => "Discrete GPU",
+                    3 => "Virtual GPU",
+                    4 => "CPU",
+                    _ => "Other",
+                };
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.VkVersion", Version(vulkanDevice.ApiVersion)));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.VkDriver", DriverVersion(vulkanDevice.DriverVersion)));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.VkDevice", vulkanDevice.Name));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.VkDeviceType", deviceType));
+                string YesNo(bool value) => Loc.Get(value ? "L.Common.Yes" : "L.Common.No");
+                items.Add(new HardwareItem(group, "H:L.Hardware.Adv.VkSectionSparse", string.Empty));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.VkSparseSingle2D", YesNo(vulkanDevice.SparseSingleSample2D)));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.VkSparseMulti2D", YesNo(vulkanDevice.SparseMultiSample2D)));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.VkSparse3D", YesNo(vulkanDevice.Sparse3DStandard)));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.VkSparseAligned", YesNo(vulkanDevice.SparseResidencyAlignedMip)));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.VkSparseStrict", YesNo(vulkanDevice.SparseResidencyNonResidentStrict)));
+                items.Add(new HardwareItem(group, "H:L.Hardware.Adv.VkSectionMemory", string.Empty));
+                var heap = 0;
+                foreach (var entry in vulkanDevice.Heaps)
+                {
+                    var flags = new List<string>();
+                    if (entry.DeviceLocal) flags.Add("Device-Local");
+                    if (entry.HostVisible) flags.Add("Host-Visible");
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.VkHeap",
+                        "Memory " + (++heap).ToString() + "\t" + (entry.Size / 1024 / 1024).ToString() + " MB\t" + (flags.Count == 0 ? "—" : string.Join(", ", flags))));
+                }
                 break;
+            }
 
             case "AdvCuda":
             {
@@ -1111,17 +1165,12 @@ public static class GpuInfoProvider
     }
 
     /// <summary>驱动日期：优先用注册表里的 DriverDate，取不到时用适配器记录里的值。</summary>
-    private static string? DriverDateOf(string? fallback)
+    private static string? DriverDateOf(int adapterIndex, string? fallback)
     {
         try
         {
-            using var key = GpuClassRoot();
-            var first = key?.GetSubKeyNames().FirstOrDefault(name => name.Length == 4 && int.TryParse(name, out _));
-            if (first is not null)
-            {
-                using var sub = key!.OpenSubKey(first);
-                if (sub?.GetValue("DriverDate") is string date && date.Length >= 10) return date;
-            }
+            using var sub = GpuClassKey(adapterIndex);
+            if (sub?.GetValue("DriverDate") is string date && date.Length >= 10) return date;
         }
         catch
         {
@@ -1402,6 +1451,7 @@ public static class GpuInfoProvider
 
     private static string WddmVersion() => Environment.OSVersion.Version.Build switch
     {
+        >= 26100 => "3.2",
         >= 22621 => "3.1",
         >= 22000 => "3.0",
         >= 19041 => "2.9",

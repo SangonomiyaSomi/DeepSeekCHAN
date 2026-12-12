@@ -774,16 +774,17 @@ private static OpenClInfo? OpenClFor(IntPtr platform, IntPtr device)
         [PreserveSig] int GetDesc1(out DxgiAdapterDesc1 desc);
     }
 
-    public static string? D3D11Level()
+    public static string? D3D11Level(int adapterIndex = 0)
     {
+        IntPtr adapterPtr = AdapterPointer(adapterIndex);
         try
         {
             var levels = new uint[] { 0xB100 /* 11_1 */, 0xB000 /* 11_0 */, 0xA100 /* 10_1 */, 0xA000 /* 10_0 */ };
             var handle = GCHandle.Alloc(levels, GCHandleType.Pinned);
             try
             {
-                var hr = D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 0x20, handle.AddrOfPinnedObject(), (uint)levels.Length, 7,
-                    out var device, out var level, out var context);
+                var hr = D3D11CreateDevice(adapterPtr, adapterPtr == IntPtr.Zero ? 1u : 0u, IntPtr.Zero, 0x20,
+                    handle.AddrOfPinnedObject(), (uint)levels.Length, 7, out var device, out var level, out var context);
                 if (context != IntPtr.Zero) Marshal.Release(context);
                 if (device != IntPtr.Zero) Marshal.Release(device);
                 if (hr != 0) return null;
@@ -804,6 +805,10 @@ private static OpenClInfo? OpenClFor(IntPtr platform, IntPtr device)
         catch
         {
             return null;
+        }
+        finally
+        {
+            if (adapterPtr != IntPtr.Zero) Marshal.Release(adapterPtr);
         }
     }
 
@@ -1170,4 +1175,223 @@ private static OpenClInfo? OpenClFor(IntPtr platform, IntPtr device)
 
     [DllImport("d3d12.dll", EntryPoint = "D3D12CreateDevice")]
     private static extern int D3D12CreateDevice(IntPtr adapter, uint minimumFeatureLevel, ref Guid riid, out IntPtr device);
+
+    // ---------------- Vulkan（按物理设备取，全部来自 vulkan-1.dll） ----------------
+
+    public sealed record VulkanDevice(
+        string Name,
+        uint ApiVersion,
+        uint DriverVersion,
+        uint DeviceType,
+        bool SparseSingleSample2D,
+        bool SparseMultiSample2D,
+        bool Sparse3DStandard,
+        bool SparseResidencyAlignedMip,
+        bool SparseResidencyNonResidentStrict,
+        IReadOnlyList<(long Size, bool DeviceLocal, bool HostVisible)> Heaps);
+
+    private static readonly Dictionary<int, VulkanDevice?> VulkanCache = [];
+
+    public static VulkanDevice? Vulkan(int adapterIndex = 0)
+    {
+        lock (VulkanCache)
+        {
+            if (VulkanCache.TryGetValue(adapterIndex, out var cached)) return cached;
+        }
+
+        VulkanDevice? picked = null;
+        try
+        {
+            var devices = VulkanDevices();
+            if (devices.Count > 0)
+            {
+                var adapterName = AdapterAt(adapterIndex)?.Name ?? string.Empty;
+                picked = devices.FirstOrDefault(device =>
+                             !string.IsNullOrEmpty(adapterName) &&
+                             (device.Name.Contains(adapterName, StringComparison.OrdinalIgnoreCase) ||
+                              adapterName.Contains(device.Name.Split('(')[0].Trim(), StringComparison.OrdinalIgnoreCase)))
+                         ?? devices.FirstOrDefault(device => adapterName.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase)
+                             ? device.Name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase)
+                             : !device.Name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase))
+                         ?? devices[0];
+            }
+        }
+        catch
+        {
+            picked = null;
+        }
+
+        lock (VulkanCache) VulkanCache[adapterIndex] = picked;
+        return picked;
+    }
+
+    private static List<VulkanDevice> VulkanDevices()
+    {
+        var list = new List<VulkanDevice>();
+        var library = LoadLibraryNative("vulkan-1.dll");
+        if (library == IntPtr.Zero) return list;
+        try
+        {
+            var createProc = GetProcAddressNative(library, "vkCreateInstance");
+            var destroyProc = GetProcAddressNative(library, "vkDestroyInstance");
+            var devicesProc = GetProcAddressNative(library, "vkEnumeratePhysicalDevices");
+            var propertiesProc = GetProcAddressNative(library, "vkGetPhysicalDeviceProperties");
+            var memoryProc = GetProcAddressNative(library, "vkGetPhysicalDeviceMemoryProperties");
+            if (createProc == IntPtr.Zero || devicesProc == IntPtr.Zero || propertiesProc == IntPtr.Zero || memoryProc == IntPtr.Zero)
+            {
+                return list;
+            }
+
+            uint loaderVersion = 0x00400000;
+            var versionProc = GetProcAddressNative(library, "vkEnumerateInstanceVersion");
+            if (versionProc != IntPtr.Zero)
+            {
+                var enumerateVersion = Marshal.GetDelegateForFunctionPointer<VkEnumerateInstanceVersionDelegate>(versionProc);
+                enumerateVersion(out loaderVersion);
+            }
+
+            var create = Marshal.GetDelegateForFunctionPointer<VkCreateInstanceDelegate>(createProc);
+            var destroy = destroyProc == IntPtr.Zero
+                ? null
+                : Marshal.GetDelegateForFunctionPointer<VkDestroyInstanceDelegate>(destroyProc);
+            var enumerateDevices = Marshal.GetDelegateForFunctionPointer<VkEnumeratePhysicalDevicesDelegate>(devicesProc);
+            var getProperties = Marshal.GetDelegateForFunctionPointer<VkGetPhysicalDevicePropertiesDelegate>(propertiesProc);
+            var getMemory = Marshal.GetDelegateForFunctionPointer<VkGetPhysicalDeviceMemoryPropertiesDelegate>(memoryProc);
+
+            // VkApplicationInfo (32 字节) + VkInstanceCreateInfo (64 字节)，全部按原始字节写。
+            var appInfo = new byte[32];
+            BitConverter.TryWriteBytes(appInfo.AsSpan(4), 0L);              // pApplicationName = null
+            BitConverter.TryWriteBytes(appInfo.AsSpan(12), 1u);             // applicationVersion
+            BitConverter.TryWriteBytes(appInfo.AsSpan(16), 0L);             // pEngineName = null
+            BitConverter.TryWriteBytes(appInfo.AsSpan(24), loaderVersion);  // apiVersion
+            var createInfo = new byte[64];
+            BitConverter.TryWriteBytes(createInfo.AsSpan(0), 1u);           // sType = INSTANCE_CREATE_INFO
+            BitConverter.TryWriteBytes(createInfo.AsSpan(16), 0u);          // flags
+
+            var appHandle = GCHandle.Alloc(appInfo, GCHandleType.Pinned);
+            var createHandle = GCHandle.Alloc(createInfo, GCHandleType.Pinned);
+            var instance = IntPtr.Zero;
+            try
+            {
+                BitConverter.TryWriteBytes(createInfo.AsSpan(24), appHandle.AddrOfPinnedObject().ToInt64()); // pApplicationInfo
+                create(createHandle.AddrOfPinnedObject(), IntPtr.Zero, out instance);
+            }
+            finally
+            {
+                appHandle.Free();
+                createHandle.Free();
+            }
+
+            if (instance == IntPtr.Zero) return list;
+            try
+            {
+                uint count = 0;
+                if (enumerateDevices(instance, ref count, IntPtr.Zero) != 0 || count == 0) return list;
+                count = Math.Min(count, 8);
+                var handles = new IntPtr[count];
+                var handlePin = GCHandle.Alloc(handles, GCHandleType.Pinned);
+                try
+                {
+                    if (enumerateDevices(instance, ref count, handlePin.AddrOfPinnedObject()) != 0) return list;
+                }
+                finally
+                {
+                    handlePin.Free();
+                }
+
+                foreach (var physical in handles)
+                {
+                    if (physical == IntPtr.Zero) continue;
+                    var properties = new byte[824];
+                    var propertiesPin = GCHandle.Alloc(properties, GCHandleType.Pinned);
+                    try
+                    {
+                        getProperties(physical, propertiesPin.AddrOfPinnedObject());
+                    }
+                    finally
+                    {
+                        propertiesPin.Free();
+                    }
+
+                    var nameBytes = new byte[256];
+                    Array.Copy(properties, 20, nameBytes, 0, 256);
+                    var name = System.Text.Encoding.UTF8.GetString(nameBytes).TrimEnd((char)0).Trim();
+                    var sparseOffset = 796;
+                    bool SparseFlag(int offset) => BitConverter.ToUInt32(properties, sparseOffset + offset) != 0;
+
+                    var memory = new byte[1096];
+                    var memoryPin = GCHandle.Alloc(memory, GCHandleType.Pinned);
+                    try
+                    {
+                        getMemory(physical, memoryPin.AddrOfPinnedObject());
+                    }
+                    finally
+                    {
+                        memoryPin.Free();
+                    }
+
+                    var heaps = new List<(long, bool, bool)>();
+                    // VkPhysicalDeviceMemoryProperties：memoryTypeCount(4) + memoryTypes[32]*8 = 260 起是 heapCount，heaps 从 264 起每项 16 字节。
+                    var heapCount = (int)BitConverter.ToUInt32(memory, 260);
+                    for (var index = 0; index < Math.Min(heapCount, 16); index++)
+                    {
+                        var offset = 264 + index * 16;
+                        var size = BitConverter.ToInt64(memory, offset);
+                        var flags = BitConverter.ToUInt32(memory, offset + 8);
+                        heaps.Add((size, (flags & 0x1) != 0, (flags & 0x2) != 0));
+                    }
+
+                    list.Add(new VulkanDevice(
+                        name,
+                        BitConverter.ToUInt32(properties, 0),
+                        BitConverter.ToUInt32(properties, 4),
+                        BitConverter.ToUInt32(properties, 12),
+                        SparseFlag(0), SparseFlag(4), SparseFlag(8), SparseFlag(12), SparseFlag(16),
+                        heaps));
+                }
+            }
+            finally
+            {
+                destroy?.Invoke(instance, IntPtr.Zero);
+            }
+        }
+        catch
+        {
+            return list;
+        }
+        finally
+        {
+            FreeLibraryNative(library);
+        }
+
+        return list;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "LoadLibraryW")]
+    private static extern IntPtr LoadLibraryNative(string path);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Ansi, EntryPoint = "GetProcAddress")]
+    private static extern IntPtr GetProcAddressNative(IntPtr module, string name);
+
+    [DllImport("kernel32.dll", EntryPoint = "FreeLibrary")]
+    private static extern bool FreeLibraryNative(IntPtr module);
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate int VkEnumerateInstanceVersionDelegate(out uint version);
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate int VkCreateInstanceDelegate(IntPtr createInfo, IntPtr allocator, out IntPtr instance);
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate void VkDestroyInstanceDelegate(IntPtr instance, IntPtr allocator);
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate int VkEnumeratePhysicalDevicesDelegate(IntPtr instance, ref uint count, IntPtr devices);
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate void VkGetPhysicalDevicePropertiesDelegate(IntPtr physical, IntPtr properties);
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate void VkGetPhysicalDeviceMemoryPropertiesDelegate(IntPtr physical, IntPtr memoryProperties);
+
 }
