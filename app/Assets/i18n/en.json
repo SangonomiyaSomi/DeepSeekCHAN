@@ -1581,7 +1581,13 @@
         "OpenGL": "OpenGL",
         "DirectML": "DirectML",
         "SelectGpu": "GPU",
-        "NoneOption": "None"
+        "NoneOption": "None",
+        "SensorGpuTemp": "GPU Temperature",
+        "SensorGfxTemp": "GFX Temperature",
+        "SensorSocTemp": "SoC Temperature",
+        "SensorGpuLoad": "GPU Load",
+        "SensorGpuVoltage": "GPU Voltage",
+        "SensorFclk": "Fabric Clock"
       },
       "Adv": {
         "Category": "Category",

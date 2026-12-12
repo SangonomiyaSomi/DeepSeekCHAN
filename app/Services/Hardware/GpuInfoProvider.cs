@@ -561,6 +561,8 @@ public static class GpuInfoProvider
         var adapter = identities.FirstOrDefault(candidate => candidate.Group == "Gpu" + adapterIndex.ToString("D4"))
             ?? (adapterIndex >= 0 && adapterIndex < identities.Count ? identities[adapterIndex] : null)
             ?? identities.FirstOrDefault();
+        // 注册表编号与 DXGI 枚举顺序不一定一致（DXGI 按“首选”排序），按名称反查 DXGI 序号。
+        var dxgiIndex = DxgiIndexFor(adapter?.Description);
 
         // 以上面拿到的注册表适配器信息为准，缺了就用 ADL 的名称。
         var name = adapter?.Description ?? snapshot?.Name ?? "—";
@@ -572,14 +574,28 @@ public static class GpuInfoProvider
             case "AdvGeneral":
                 // 顺序与 GPU-Z 的 General 分节一致。
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.DriverDate", FormatDriverDate(DriverDateOf(adapter?.DriverDate))));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.DchDriver", DchDriver()));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.DchDriver", DchDriver(adapterIndex)));
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.RegistryPath", RegistryPath(adapterIndex)));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.DeviceLocation", snapshot is null
-                    ? "—"
-                    : string.Format("Bus {0}, Device {1}, Function {2}", snapshot.BusNumber, snapshot.DeviceNumber, snapshot.FunctionNumber)));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.PowerLimit", "—"));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.PowerLimitRange", "—"));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.Ulps", Ulps()));
+                // 设备位置优先用 PnP 的 LocationInformation（ADL 的 BusNumber 在 APU 上不可靠）。
+                var busId = PnpLocation(adapterIndex) ?? (IsNvidia(adapterIndex) ? NvidiaPciLocation() : null);
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.DeviceLocation",
+                    busId
+                    ?? (snapshot is null
+                        ? "—"
+                        : string.Format("Bus {0}, Device {1}, Function {2}", snapshot.BusNumber, snapshot.DeviceNumber, snapshot.FunctionNumber))));
+                // NVIDIA 的功耗限制可以用 nvidia-smi 直接读；AMD 需要 ADL Overdrive，当前未实现。
+                var smi = IsNvidia(adapterIndex) ? NvidiaSmiValues() : null;
+                var def = SmiPower(smi, "power.default_limit");
+                var min = SmiPower(smi, "power.min_limit");
+                var max = SmiPower(smi, "power.max_limit");
+                // 笔记本 4070 的 power.limit 返回 N/A，此时按默认值（偏移 0%）展示。
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.PowerLimit",
+                    def is not null ? "+0%" : "—"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.PowerLimitRange",
+                    min is not null && max is not null && def is not null && def.Value > 0
+                        ? Math.Round((min.Value - def.Value) / def.Value * 100) + "% to +" + Math.Round((max.Value - def.Value) / def.Value * 100) + "%"
+                        : "—"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.Ulps", Ulps(adapterIndex)));
                 break;
 
             case "AdvBios":
@@ -594,10 +610,17 @@ public static class GpuInfoProvider
                     items.Add(new HardwareItem(group, "L.Hardware.Adv.BuildDate", "—"));
                     items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosMessage", "—"));
                     items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosBoardId", "—"));
-                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosPowerMin", "—"));
-                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosPowerDefault", "—"));
-                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosPowerMax", "—"));
-                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosPowerRange", "—"));
+                    var smiBios = NvidiaSmiValues();
+                    var pMin = SmiPower(smiBios, "power.min_limit");
+                    var pDef = SmiPower(smiBios, "power.default_limit");
+                    var pMax = SmiPower(smiBios, "power.max_limit");
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosPowerMin", pMin is null ? "—" : pMin.Value.ToString("0.0") + " W"));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosPowerDefault", pDef is null ? "—" : pDef.Value.ToString("0.0") + " W"));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosPowerMax", pMax is null ? "—" : pMax.Value.ToString("0.0") + " W"));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosPowerRange",
+                        pMin is not null && pDef is not null && pMax is not null && pDef.Value > 0
+                            ? Math.Round((pMin.Value - pDef.Value) / pDef.Value * 100) + "% to +" + Math.Round((pMax.Value - pDef.Value) / pDef.Value * 100) + "%"
+                            : "—"));
                     items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosMemorySupport", "—"));
                 }
                 else
@@ -640,7 +663,7 @@ public static class GpuInfoProvider
 
             case "AdvWddm":
             {
-                var wddm = Wddm();
+                var wddm = Wddm(adapterIndex, dxgiIndex);
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.WddmVersion", wddm.Version));
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.UmdDriver", wddm.UmdDriver));
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.DedicatedVideo", Bytes(wddm.DedicatedVideo)));
@@ -656,7 +679,7 @@ public static class GpuInfoProvider
 
             case "AdvDxva":
             {
-                var decoders = GraphicsCaps.VideoDecoders();
+                var decoders = GraphicsCaps.VideoDecoders(dxgiIndex);
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.DxvaState", decoders.Count > 0 ? "是" : "否"));
                 foreach (var decoder in decoders)
                 {
@@ -680,7 +703,7 @@ public static class GpuInfoProvider
 
             case "AdvDx9":
             {
-                var caps9 = GraphicsCaps.D3D9();
+                var caps9 = GraphicsCaps.D3D9(dxgiIndex);
                 if (caps9 is null)
                 {
                     items.Add(new HardwareItem(group, "L.Hardware.Adv.DxState", "不支持"));
@@ -830,7 +853,7 @@ public static class GpuInfoProvider
             {
                 // 顺序完全照 GPU-Z 的 DirectX 11 分节（pro\GPU-Z\DirectX 11.txt）。
                 var level11 = GraphicsCaps.D3D11Level();
-                var f11 = GraphicsCaps.D3D11();
+                var f11 = GraphicsCaps.D3D11(dxgiIndex);
                 items.Add(new HardwareItem(group, "H:L.Hardware.Dx11.SecGeneral", string.Empty));
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.FeatureLevel", level11 ?? "不支持"));
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.DriverConcurrentCreates", YesNo(f11?.ConcurrentCreates)));
@@ -890,7 +913,7 @@ public static class GpuInfoProvider
             {
                 // 顺序完全照 GPU-Z 的 DirectX 12 分节（pro\GPU-Z\DirectX 12.txt）。
                 var level12 = GraphicsCaps.D3D12Level();
-                var f12 = GraphicsCaps.D3D12();
+                var f12 = GraphicsCaps.D3D12(dxgiIndex);
                 items.Add(new HardwareItem(group, "H:L.Hardware.Dx12.SecGeneral", string.Empty));
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.FeatureLevel", level12 ?? "不支持"));
 
@@ -959,7 +982,7 @@ public static class GpuInfoProvider
 
             case "AdvOpenCL":
             {
-                var rows = GraphicsCaps.OpenClItems();
+                var rows = GraphicsCaps.OpenClItems(adapterIndex, adapter?.Description);
                 if (rows.Count == 0)
                 {
                     items.Add(new HardwareItem(group, "L.Hardware.Adv.DxState", caps.OpenCL));
@@ -1092,7 +1115,7 @@ public static class GpuInfoProvider
     {
         try
         {
-            using var key = GpuClassKey();
+            using var key = GpuClassRoot();
             var first = key?.GetSubKeyNames().FirstOrDefault(name => name.Length == 4 && int.TryParse(name, out _));
             if (first is not null)
             {
@@ -1121,11 +1144,15 @@ public static class GpuInfoProvider
         return "—";
     }
 
-    private static Microsoft.Win32.RegistryKey? GpuClassKey()
+    private const string GpuClassPath = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
+
+    /// <summary>显示适配器（0000/0001…）的 Class 子键。</summary>
+    private static Microsoft.Win32.RegistryKey? GpuClassKey(int adapterIndex = 0)
     {
         try
         {
-            return Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0000");
+            using var root = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(GpuClassPath);
+            return root?.OpenSubKey(adapterIndex.ToString("D4"));
         }
         catch
         {
@@ -1133,15 +1160,28 @@ public static class GpuInfoProvider
         }
     }
 
-    private static string DchDriver()
+    /// <summary>Class 根键（下面挂着 0000/0001…）。</summary>
+    private static Microsoft.Win32.RegistryKey? GpuClassRoot()
     {
-        using var key = GpuClassKey();
+        try
+        {
+            return Microsoft.Win32.Registry.LocalMachine.OpenSubKey(GpuClassPath);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string DchDriver(int adapterIndex)
+    {
+        using var key = GpuClassKey(adapterIndex);
         return key?.GetValue("DCHUVen") is not null ? "是" : "否";
     }
 
-    private static string Ulps()
+    private static string Ulps(int adapterIndex)
     {
-        using var key = GpuClassKey();
+        using var key = GpuClassKey(adapterIndex);
         if (key?.GetValue("EnableUlps") is int value) return value == 0 ? "已禁用" : "已启用";
         return "不支持";
     }
@@ -1152,8 +1192,6 @@ public static class GpuInfoProvider
     {
         try
         {
-            using var key = GpuClassKey();
-            _ = key;
             var info = new System.IO.DriveInfo(Path.GetPathRoot(Environment.SystemDirectory) ?? "C:");
             // Windows 安装在 NTFS 且固件为 UEFI 时，系统盘必然是 GPT。
             return FirmwareType() == "UEFI" && info.DriveFormat == "NTFS" ? "是" : "—";
@@ -1164,12 +1202,14 @@ public static class GpuInfoProvider
         }
     }
 
-    private static GraphicsCaps.WddmInfo Wddm()
+    /// <summary>WDDM 分节按显卡渲染：内存来自 DXGI 的该适配器，UMD/BIOS 来自该适配器的注册表子键。</summary>
+    private static GraphicsCaps.WddmInfo Wddm(int adapterIndex, int dxgiIndex)
     {
-        var adapter = GraphicsCaps.PrimaryAdapter();
+        var adapter = GraphicsCaps.AdapterAt(dxgiIndex);
+        var isNvidia = IsNvidia(adapterIndex);
         var umd = "—";
         var bios = "—";
-        using (var key = GpuClassKey())
+        using (var key = AdapterClassKey(adapterIndex))
         {
             if (key?.GetValue("UserModeDriverName") is string[] umdNames && umdNames.Length > 0) umd = umdNames[0];
             else if (key?.GetValue("InstalledDisplayDrivers") is string drivers) umd = drivers;
@@ -1179,9 +1219,136 @@ public static class GpuInfoProvider
                 if (text.Length > 0) bios = text;
             }
         }
+        if (isNvidia && NvidiaVbios(adapterIndex) is { Length: > 0 } vbios)
+        {
+            // GPU-Z 在 WDDM 页把 NVIDIA VBIOS 显示成「Version + 十六进制串」。
+            bios = "Version" + vbios.ToLowerInvariant();
+        }
+        var dac = isNvidia ? "Integrated RAMDAC" : "内部 DAC（400MHz）";
+        var chip = isNvidia ? adapter?.Name ?? "—" : Codename(bios);
         return new GraphicsCaps.WddmInfo(WddmVersion(), umd,
             adapter?.DedicatedVideo ?? 0, adapter?.DedicatedSystem ?? 0, adapter?.SharedSystem ?? 0,
-            adapter?.Name ?? "—", bios, "内部 DAC（400MHz）", Codename(bios), "—");
+            adapter?.Name ?? "—", bios, dac, chip, HagsState());
+    }
+
+    private static Dictionary<string, string>? _nvidiaSmi;
+
+    /// <summary>一次 nvidia-smi 查询，返回 power.limit 等键值；非 NVIDIA 或无驱动时为空。</summary>
+    private static Dictionary<string, string>? NvidiaSmiValues()
+    {
+        if (_nvidiaSmi is not null) return _nvidiaSmi.Count > 0 ? _nvidiaSmi : null;
+        _nvidiaSmi = [];
+        try
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("nvidia-smi",
+                "--query-gpu=power.default_limit,power.min_limit,power.max_limit,pci.bus_id --format=csv,noheader,nounits")
+            {
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            using var process = System.Diagnostics.Process.Start(start);
+            if (process is null) return null;
+            var output = process.StandardOutput.ReadToEnd();
+            _ = process.StandardError.ReadToEnd();
+            process.WaitForExit(5000);
+            var line = output.Split(new[] { (char)10 }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            if (line is null) return null;
+            var parts = line.Split(',').Select(part => part.Trim()).ToArray();
+            var keys = new[] { "power.default_limit", "power.min_limit", "power.max_limit", "pci.bus_id" };
+            for (var index = 0; index < Math.Min(keys.Length, parts.Length); index++) _nvidiaSmi[keys[index]] = parts[index];
+        }
+        catch
+        {
+            return null;
+        }
+        return _nvidiaSmi.Count > 0 ? _nvidiaSmi : null;
+    }
+
+    /// <summary>从 PnP 设备节点的 LocationInformation（"PCI bus 3, device 0, function 0"）取位置。</summary>
+    private static string? PnpLocation(int adapterIndex)
+    {
+        try
+        {
+            using var key = GpuClassKey(adapterIndex);
+            var matching = key?.GetValue("MatchingDeviceId") as string;
+            if (string.IsNullOrWhiteSpace(matching)) return null;
+            // MatchingDeviceId 形如 PCI\VEN_1002&DEV_15BF&SUBSYS_…&REV_C1，取前两段去 Enum\PCI 下找实例。
+            var parts = matching.Split('\\');
+            var family = parts.Length > 1 ? parts[1].ToUpperInvariant() : matching.ToUpperInvariant();
+            var head = string.Join("&", family.Split('&').Take(2));
+            using var pci = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\PCI");
+            var instanceName = pci?.GetSubKeyNames().FirstOrDefault(name => name.StartsWith(head, StringComparison.OrdinalIgnoreCase));
+            if (instanceName is null) return null;
+            using var familyKey = pci!.OpenSubKey(instanceName);
+            var childName = familyKey?.GetSubKeyNames().FirstOrDefault();
+            if (childName is null) return null;
+            using var node = familyKey!.OpenSubKey(childName);
+            if (node?.GetValue("LocationInformation") is not string text) return null;
+            var bus = System.Text.RegularExpressions.Regex.Match(text, @"bus\s+(\d+)");
+            var device = System.Text.RegularExpressions.Regex.Match(text, @"device\s+(\d+)");
+            var function = System.Text.RegularExpressions.Regex.Match(text, @"function\s+(\d+)");
+            if (!bus.Success || !device.Success || !function.Success) return null;
+            return string.Format("Bus {0}, Device {1}, Function {2}", bus.Groups[1].Value, device.Groups[1].Value, function.Groups[1].Value);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>nvidia-smi 的 pci.bus_id（00000000:01:00.0）转成「Bus 1, Device 0, Function 0」。</summary>
+    private static string? NvidiaPciLocation()
+    {
+        var smi = NvidiaSmiValues();
+        if (smi is null || !smi.TryGetValue("pci.bus_id", out var raw)) return null;
+        var tail = raw.Split(':');
+        if (tail.Length < 3) return null;
+        var deviceFunction = tail[2].Split('.');
+        if (deviceFunction.Length < 2) return null;
+        if (!int.TryParse(tail[1], System.Globalization.NumberStyles.HexNumber, null, out var bus)) return null;
+        if (!int.TryParse(deviceFunction[0], System.Globalization.NumberStyles.HexNumber, null, out var device)) return null;
+        if (!int.TryParse(deviceFunction[1], System.Globalization.NumberStyles.HexNumber, null, out var function)) return null;
+        return string.Format("Bus {0}, Device {1}, Function {2}", bus, device, function);
+    }
+
+    private static double? SmiPower(Dictionary<string, string>? smi, string key)
+        => smi is not null && smi.TryGetValue(key, out var text)
+            && double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value)
+            ? value
+            : null;
+
+    /// <summary>按适配器名称找 DXGI 枚举序号（顺序可能与注册表不同）。</summary>
+    private static int DxgiIndexFor(string? description)
+    {
+        if (string.IsNullOrWhiteSpace(description)) return 0;
+        for (var index = 0; index < 8; index++)
+        {
+            var candidate = GraphicsCaps.AdapterAt(index);
+            if (candidate is null) continue;
+            if (string.Equals(candidate.Name, description, StringComparison.OrdinalIgnoreCase)) return index;
+            if (candidate.Name.Contains(description, StringComparison.OrdinalIgnoreCase)
+                || description.Contains(candidate.Name, StringComparison.OrdinalIgnoreCase)) return index;
+        }
+        return 0;
+    }
+
+    private static Microsoft.Win32.RegistryKey? AdapterClassKey(int adapterIndex) => GpuClassKey(adapterIndex);
+
+    /// <summary>硬件加速 GPU 计划（HwSchMode=2 为开）。</summary>
+    private static string HagsState()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEMCurrentControlSetGraphicsDrivers");
+            if (key?.GetValue("HwSchMode") is int mode) return mode == 2 ? "On" : "Off";
+        }
+        catch
+        {
+        }
+        // 注册表没写时，Windows 11（22000+）默认对支持的显卡开启。
+        return Environment.OSVersion.Version.Build >= 22000 ? "On" : "Off";
     }
 
     private static string Bytes(long value) => value <= 0 ? "—" : (value / 1024 / 1024) + " MB";
@@ -1323,10 +1490,14 @@ public static class GpuInfoProvider
     private static string ShaderVersion(uint version)
         => version == 0 ? "—" : ((version >> 8) & 0xFF) + "." + (version & 0xFF);
 
+    /// <summary>D3D12 的 Tier 枚举：0 = 不支持，1..9 = Tier 1..9，10/11/12 = 1.0/1.1/1.2。</summary>
     private static string TierName(int? tier)
     {
         if (tier is null) return "—";
-        return tier.Value <= 0 ? "不支持" : "Tier 1." + (tier.Value - 1);
+        var value = tier.Value;
+        if (value <= 0) return "不支持";
+        if (value >= 10) return "Tier 1." + (value - 10);
+        return "Tier " + value;
     }
 
     /// <summary>D3D 能力层级：0 = 不支持，n = Tier n。</summary>

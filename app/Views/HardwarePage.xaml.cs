@@ -986,6 +986,8 @@ public sealed partial class HardwarePage : Page
         {
             Text = Loc.Get(labelKey),
             Style = (Style)Application.Current.Resources["QuietText"],
+            // 条目名长短不一，允许换行，避免被截断。
+            TextWrapping = TextWrapping.Wrap,
         };
         var text = new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap };
         Grid.SetColumn(text, 1);
@@ -1003,6 +1005,7 @@ public sealed partial class HardwarePage : Page
         {
             Text = Loc.Get(labelKey),
             Style = (Style)Application.Current.Resources["QuietText"],
+            TextWrapping = TextWrapping.Wrap,
         };
         var text = new TextBlock { Text = "—", TextWrapping = TextWrapping.Wrap };
         Grid.SetColumn(text, 1);
