@@ -554,6 +554,87 @@ public sealed partial class HardwarePage : Page
         return panel;
     }
 
+    /// <summary>
+    /// 高级页的普通行；扩展列表单独渲染成「名称 / 版本」表格，标题里带数量。
+    /// </summary>
+    private static void RenderAdvancedRows(StackPanel stack, List<HardwareItem> items)
+    {
+        for (var index = 0; index < items.Count; index++)
+        {
+            var item = items[index];
+            if (!item.LabelKey.StartsWith("H:", StringComparison.Ordinal))
+            {
+                stack.Children.Add(Row(item.LabelKey, item.Value, 150));
+                continue;
+            }
+
+            if (item.LabelKey is "H:L.Hardware.Adv.VkSectionInstanceExtensions" or "H:L.Hardware.Adv.VkSectionDeviceExtensions")
+            {
+                var count = 0;
+                while (index + 1 + count < items.Count && items[index + 1 + count].LabelKey == "L.Hardware.Adv.VkExtensionRow")
+                {
+                    count++;
+                }
+
+                stack.Children.Add(new TextBlock
+                {
+                    Text = Loc.Get(item.LabelKey[2..]) + " (" + count + ")",
+                    Style = (Style)Application.Current.Resources["SectionTitleText"],
+                    Margin = new Thickness(0, 10, 0, 2),
+                });
+
+                var table = new Grid { ColumnSpacing = 24, Margin = new Thickness(0, 2, 0, 0) };
+                table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                table.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                for (var row = 0; row <= count; row++)
+                {
+                    table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                }
+
+                AddExtensionCell(table, Loc.Get("L.Hardware.Adv.VkExtension"), 0, 0, true);
+                AddExtensionCell(table, Loc.Get("L.Hardware.Adv.VkVersion"), 0, 1, true);
+                for (var row = 0; row < count; row++)
+                {
+                    var parts = items[index + 1 + row].Value.Split('\t');
+                    AddExtensionCell(table, parts[0], row + 1, 0, false);
+                    AddExtensionCell(table, parts.Length > 1 ? parts[1] : string.Empty, row + 1, 1, false);
+                }
+
+                stack.Children.Add(table);
+                index += count;
+                continue;
+            }
+
+            stack.Children.Add(new TextBlock
+            {
+                Text = Loc.Get(item.LabelKey[2..]),
+                Style = (Style)Application.Current.Resources["SectionTitleText"],
+                Margin = new Thickness(0, 10, 0, 2),
+            });
+        }
+    }
+
+    private static void AddExtensionCell(Grid table, string text, int row, int column, bool header)
+    {
+        var cell = new TextBlock
+        {
+            Text = text,
+            TextWrapping = TextWrapping.NoWrap,
+            Margin = new Thickness(0, 1, 0, 1),
+        };
+        if (header)
+        {
+            cell.Style = (Style)Application.Current.Resources["QuietText"];
+        }
+        if (column == 1)
+        {
+            cell.HorizontalAlignment = HorizontalAlignment.Right;
+        }
+        Grid.SetRow(cell, row);
+        Grid.SetColumn(cell, column);
+        table.Children.Add(cell);
+    }
+
     /// <summary>处理器 / 主板 单独一行；内存与 SPD 插槽并排放，避免大片空白。</summary>
     private static void RenderCpuSections(StackPanel panel)
     {
@@ -897,21 +978,7 @@ public sealed partial class HardwarePage : Page
             }
             else
             {
-                foreach (var item in items)
-                {
-                    if (item.LabelKey.StartsWith("H:", StringComparison.Ordinal))
-                    {
-                        // 分节小标题：左对齐、无值列。
-                        stack.Children.Add(new TextBlock
-                        {
-                            Text = Loc.Get(item.LabelKey[2..]),
-                            Style = (Style)Application.Current.Resources["SectionTitleText"],
-                            Margin = new Thickness(0, 10, 0, 2),
-                        });
-                        continue;
-                    }
-                    stack.Children.Add(Row(item.LabelKey, item.Value, 150));
-                }
+                RenderAdvancedRows(stack, items);
             }
             card.Child = stack;
             _advHost.Children.Add(card);
