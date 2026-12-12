@@ -49,6 +49,28 @@ public static class DiskInfoProvider
     private static List<DiskDevice> ReadDisksCore()
     {
         var disks = new List<DiskDevice>();
+
+        // 先用存储 cmdlet 拿到「系统认为存在哪几块盘」；没有管理员权限时 PhysicalDrive 打不开，
+        // 这几条基础信息就是全部可见内容（绝不把多块盘合并成一条）。
+        var basic = ReadDisksViaCmdlets();
+        if (basic.Count > 0)
+        {
+            foreach (var fallback in basic)
+            {
+                DiskDevice? built = null;
+                try
+                {
+                    built = BuildDisk(fallback.Index);
+                }
+                catch (Exception ex)
+                {
+                    LastSmartError = "Disk" + fallback.Index + ": " + ex.GetType().Name + " " + ex.Message;
+                }
+                disks.Add(built ?? fallback);
+            }
+            return disks;
+        }
+
         for (var index = 0; index < 16; index++)
         {
             DiskDevice? disk;
@@ -67,20 +89,86 @@ public static class DiskInfoProvider
 
         if (disks.Count == 0)
         {
-            var items = new List<HardwareItem>();
-            ReadViaStorageCmdlets(items);
-            if (items.Count > 0)
-            {
-                disks.Add(new DiskDevice(0, string.Empty, Clean(items[0].Value), "", "", 0, items, [], false));
-            }
-        }
-
-        if (disks.Count == 0)
-        {
             disks.Add(new DiskDevice(0, string.Empty, Loc.Get("L.Hardware.Disk.None"), "", "", 0,
                 [new HardwareItem("Disk", "L.Hardware.Disk.None", "—")], [], false));
         }
         return disks;
+    }
+
+    /// <summary>用 Get-PhysicalDisk 枚举全部物理盘（按 DeviceId 排序）；每块盘单独一条记录。</summary>
+    private static List<DiskDevice> ReadDisksViaCmdlets()
+    {
+        var result = new List<DiskDevice>();
+        const string script =
+            "Get-PhysicalDisk | Select-Object DeviceId,FriendlyName,SerialNumber,FirmwareVersion,MediaType,BusType,Size,HealthStatus | ConvertTo-Json -Compress";
+        try
+        {
+            var start = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = "-NoProfile -NonInteractive -Command \"" + script + "\"",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+                UseShellExecute = false,
+            };
+            using var process = System.Diagnostics.Process.Start(start);
+            if (process is null) return result;
+            var json = process.StandardOutput.ReadToEnd();
+            _ = process.StandardError.ReadToEnd();
+            process.WaitForExit(8000);
+            json = json.Trim();
+            if (json.Length == 0) return result;
+
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            var rows = document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Array
+                ? document.RootElement.EnumerateArray().ToList()
+                : new List<System.Text.Json.JsonElement> { document.RootElement };
+
+            foreach (var row in rows)
+            {
+                string Text(string name)
+                {
+                    if (!row.TryGetProperty(name, out var value)) return "—";
+                    return value.ValueKind switch
+                    {
+                        System.Text.Json.JsonValueKind.String => Clean(value.GetString()),
+                        System.Text.Json.JsonValueKind.Number => value.ToString(),
+                        _ => "—",
+                    };
+                }
+
+                var index = int.TryParse(Text("DeviceId"), out var id) ? id : result.Count;
+                var prefix = "Disk" + index;
+                var model = Text("FriendlyName");
+                var serial = Text("SerialNumber");
+                var firmware = Text("FirmwareVersion");
+                var bus = Text("BusType");
+                var media = Text("MediaType");
+                var capacity = row.TryGetProperty("Size", out var sizeElement) && sizeElement.TryGetInt64(out var bytes) ? bytes : 0;
+                var health = Text("HealthStatus");
+
+                var items = new List<HardwareItem>
+                {
+                    new(prefix, "L.Hardware.Disk.Model", model),
+                    new(prefix, "L.Hardware.Disk.Firmware", firmware),
+                    new(prefix, "L.Hardware.Disk.Serial", serial),
+                    new(prefix, "L.Hardware.Disk.BusType",
+                        bus == "—" ? media : media is "—" or "Unspecified" ? bus : bus + " · " + media),
+                    new(prefix, "L.Hardware.Disk.Capacity", capacity > 0 ? (capacity / 1000000000) + " GB" : "—"),
+                    new(prefix, "L.Hardware.Disk.Health",
+                        health == "Healthy" ? Loc.Get("L.Hardware.Disk.HealthGood") : health),
+                    new(prefix, "L.Hardware.Disk.SmartHint", Loc.Get("L.Hardware.Disk.AdminForSmart")),
+                };
+
+                result.Add(new DiskDevice(index, string.Empty, model, serial, bus, capacity, items, [], false));
+            }
+        }
+        catch
+        {
+            // 存储服务不可用时保持空列表，由调用方回退到 PhysicalDrive 循环。
+        }
+        return result.OrderBy(disk => disk.Index).ToList();
     }
 
     /// <summary>读取一块物理盘；打不开或不是存储设备时返回 null。</summary>

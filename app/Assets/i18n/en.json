@@ -1514,7 +1514,9 @@
         "NoDriveLetter": "— (no drive letter)",
         "NoStandard": "— (not reported)",
         "NoFeatures": "— (not reported)",
-        "NoValue": "—"
+        "NoValue": "—",
+        "AdminForSmart": "Run as administrator to read SMART",
+        "SmartHint": "SMART"
       },
       "Gpu": {
         "Name": "Name",

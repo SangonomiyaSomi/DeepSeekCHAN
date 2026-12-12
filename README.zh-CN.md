@@ -36,11 +36,11 @@ DeepSeekCHAN 是一个 **Windows All-in-One Toolkit（全能工具箱）**：磁
 
 要求：Windows 10 19041+ / Windows 11、.NET SDK 10、Windows App SDK。
 
-第三方上游源码不随仓库分发（体积与许可证原因），先克隆到 `pro/`：
+第三方上游源码不随仓库分发（体积与许可证原因），先克隆到与本仓库同级的目录（工程引用是 ..\..\UniGetUI）：
 
 ```powershell
-git clone https://github.com/marticliment/UniGetUI.git pro/UniGetUI
-git clone https://github.com/lostindark/DriverStoreExplorer.git pro/DriverStoreExplorer
+git clone https://github.com/marticliment/UniGetUI.git ..\UniGetUI
+git clone https://github.com/lostindark/DriverStoreExplorer.git ..\DriverStoreExplorer
 
 dotnet build app/DeepSeekCHAN.App.csproj -c Debug -p:Platform=x64
 ```
@@ -65,9 +65,10 @@ app/                  主程序（WinUI 3 工程）
   Services/           碎片整理、硬件、规则、驱动等业务逻辑
   Views/              XAML 页面
 docs/                 逆向分析文档与截图
+img/                  图标与立绘
 tools/data/Data.xml   Dism++ 清理条目数据源
 scripts/              发布打包脚本
-pro/                  第三方上游源码（git 忽略，需自行 clone）
+temp/                 本地临时脚本与截图（git 忽略）
 ```
 
 ## 致谢与许可

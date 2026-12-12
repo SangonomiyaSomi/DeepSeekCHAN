@@ -43,36 +43,36 @@
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
   </ItemGroup>
   <ItemGroup>
-  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.WinGet\UniGetUI.PackageEngine.Managers.WinGet.csproj" />
-  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.MicrosoftStore\UniGetUI.PackageEngine.Managers.MicrosoftStore.csproj" />
-  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.Scoop\UniGetUI.PackageEngine.Managers.Scoop.csproj" />
-  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.Chocolatey\UniGetUI.PackageEngine.Managers.Chocolatey.csproj" />
-  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.Npm\UniGetUI.PackageEngine.Managers.Npm.csproj" />
-  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.Bun\UniGetUI.PackageEngine.Managers.Bun.csproj" />
-  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.Pip\UniGetUI.PackageEngine.Managers.Pip.csproj" />
-  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.Cargo\UniGetUI.PackageEngine.Managers.Cargo.csproj" />
-  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.Vcpkg\UniGetUI.PackageEngine.Managers.Vcpkg.csproj" />
-  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.Dotnet\UniGetUI.PackageEngine.Managers.Dotnet.csproj" />
-  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.PowerShell\UniGetUI.PackageEngine.Managers.PowerShell.csproj" />
-  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.PowerShell7\UniGetUI.PackageEngine.Managers.PowerShell7.csproj" />
-  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.WinInstaller\UniGetUI.PackageEngine.Managers.WinInstaller.csproj" />
-  <ProjectReference Include="..\pro\UniGetUI\src\UniGetUI.PackageEngine.Managers.Uv\UniGetUI.PackageEngine.Managers.Uv.csproj" />
+  <ProjectReference Include="..\..\UniGetUI\src\UniGetUI.PackageEngine.Managers.WinGet\UniGetUI.PackageEngine.Managers.WinGet.csproj" />
+  <ProjectReference Include="..\..\UniGetUI\src\UniGetUI.PackageEngine.Managers.MicrosoftStore\UniGetUI.PackageEngine.Managers.MicrosoftStore.csproj" />
+  <ProjectReference Include="..\..\UniGetUI\src\UniGetUI.PackageEngine.Managers.Scoop\UniGetUI.PackageEngine.Managers.Scoop.csproj" />
+  <ProjectReference Include="..\..\UniGetUI\src\UniGetUI.PackageEngine.Managers.Chocolatey\UniGetUI.PackageEngine.Managers.Chocolatey.csproj" />
+  <ProjectReference Include="..\..\UniGetUI\src\UniGetUI.PackageEngine.Managers.Npm\UniGetUI.PackageEngine.Managers.Npm.csproj" />
+  <ProjectReference Include="..\..\UniGetUI\src\UniGetUI.PackageEngine.Managers.Bun\UniGetUI.PackageEngine.Managers.Bun.csproj" />
+  <ProjectReference Include="..\..\UniGetUI\src\UniGetUI.PackageEngine.Managers.Pip\UniGetUI.PackageEngine.Managers.Pip.csproj" />
+  <ProjectReference Include="..\..\UniGetUI\src\UniGetUI.PackageEngine.Managers.Cargo\UniGetUI.PackageEngine.Managers.Cargo.csproj" />
+  <ProjectReference Include="..\..\UniGetUI\src\UniGetUI.PackageEngine.Managers.Vcpkg\UniGetUI.PackageEngine.Managers.Vcpkg.csproj" />
+  <ProjectReference Include="..\..\UniGetUI\src\UniGetUI.PackageEngine.Managers.Dotnet\UniGetUI.PackageEngine.Managers.Dotnet.csproj" />
+  <ProjectReference Include="..\..\UniGetUI\src\UniGetUI.PackageEngine.Managers.PowerShell\UniGetUI.PackageEngine.Managers.PowerShell.csproj" />
+  <ProjectReference Include="..\..\UniGetUI\src\UniGetUI.PackageEngine.Managers.PowerShell7\UniGetUI.PackageEngine.Managers.PowerShell7.csproj" />
+  <ProjectReference Include="..\..\UniGetUI\src\UniGetUI.PackageEngine.Managers.WinInstaller\UniGetUI.PackageEngine.Managers.WinInstaller.csproj" />
+  <ProjectReference Include="..\..\UniGetUI\src\UniGetUI.PackageEngine.Managers.Uv\UniGetUI.PackageEngine.Managers.Uv.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\pro\DriverStoreExplorer\Rapr\DriverStoreType.cs" Link="Services\Drivers\Dse\DriverStoreType.cs" />
-    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\IDriverStore.cs" Link="Services\Drivers\Dse\IDriverStore.cs" />
-    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\NativeDriverStore.cs" Link="Services\Drivers\Dse\NativeDriverStore.cs" />
-    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\PNPUtil.cs" Link="Services\Drivers\Dse\PNPUtil.cs" />
-    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\DismUtil.cs" Link="Services\Drivers\Dse\DismUtil.cs" />
-    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\SetupAPI.cs" Link="Services\Drivers\Dse\SetupAPI.cs" />
-    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\ConfigManager.cs" Link="Services\Drivers\Dse\ConfigManager.cs" />
-    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\DeviceHelper.cs" Link="Services\Drivers\Dse\DeviceHelper.cs" />
-    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\DeviceDriverInfo.cs" Link="Services\Drivers\Dse\DeviceDriverInfo.cs" />
-    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\GhostDevice.cs" Link="Services\Drivers\Dse\GhostDevice.cs" />
-    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\DriverStoreEntry.cs" Link="Services\Drivers\Dse\DriverStoreEntry.cs" />
-    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\DriverStoreRepository.cs" Link="Services\Drivers\Dse\DriverStoreRepository.cs" />
-    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\DriverInsights.cs" Link="Services\Drivers\Dse\DriverInsights.cs" />
-    <Compile Include="..\pro\DriverStoreExplorer\Rapr\Utils\LinqExtensions.cs" Link="Services\Drivers\Dse\LinqExtensions.cs" />
+    <Compile Include="..\..\DriverStoreExplorer\Rapr\DriverStoreType.cs" Link="Services\Drivers\Dse\DriverStoreType.cs" />
+    <Compile Include="..\..\DriverStoreExplorer\Rapr\Utils\IDriverStore.cs" Link="Services\Drivers\Dse\IDriverStore.cs" />
+    <Compile Include="..\..\DriverStoreExplorer\Rapr\Utils\NativeDriverStore.cs" Link="Services\Drivers\Dse\NativeDriverStore.cs" />
+    <Compile Include="..\..\DriverStoreExplorer\Rapr\Utils\PNPUtil.cs" Link="Services\Drivers\Dse\PNPUtil.cs" />
+    <Compile Include="..\..\DriverStoreExplorer\Rapr\Utils\DismUtil.cs" Link="Services\Drivers\Dse\DismUtil.cs" />
+    <Compile Include="..\..\DriverStoreExplorer\Rapr\Utils\SetupAPI.cs" Link="Services\Drivers\Dse\SetupAPI.cs" />
+    <Compile Include="..\..\DriverStoreExplorer\Rapr\Utils\ConfigManager.cs" Link="Services\Drivers\Dse\ConfigManager.cs" />
+    <Compile Include="..\..\DriverStoreExplorer\Rapr\Utils\DeviceHelper.cs" Link="Services\Drivers\Dse\DeviceHelper.cs" />
+    <Compile Include="..\..\DriverStoreExplorer\Rapr\Utils\DeviceDriverInfo.cs" Link="Services\Drivers\Dse\DeviceDriverInfo.cs" />
+    <Compile Include="..\..\DriverStoreExplorer\Rapr\Utils\GhostDevice.cs" Link="Services\Drivers\Dse\GhostDevice.cs" />
+    <Compile Include="..\..\DriverStoreExplorer\Rapr\Utils\DriverStoreEntry.cs" Link="Services\Drivers\Dse\DriverStoreEntry.cs" />
+    <Compile Include="..\..\DriverStoreExplorer\Rapr\Utils\DriverStoreRepository.cs" Link="Services\Drivers\Dse\DriverStoreRepository.cs" />
+    <Compile Include="..\..\DriverStoreExplorer\Rapr\Utils\DriverInsights.cs" Link="Services\Drivers\Dse\DriverInsights.cs" />
+    <Compile Include="..\..\DriverStoreExplorer\Rapr\Utils\LinqExtensions.cs" Link="Services\Drivers\Dse\LinqExtensions.cs" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="..\tools\data\Data.xml" Link="Assets\Data.xml" CopyToOutputDirectory="PreserveNewest" />

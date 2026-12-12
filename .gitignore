@@ -6,8 +6,6 @@ obj/
 *.suo
 *.log
 
-# Third-party upstream sources (clone locally, see README)
-/pro/
 
 # Proprietary O&O Defrag binaries and license data — NOT redistributable
 /app/Assets/OODefrag/*
@@ -21,7 +19,7 @@ Thumbs.db
 desktop.ini
 
 # Local analysis scratch
-/analysis/tmp/
+/temp/
 
 tools/Launcher/payload.zip
 release/single-stage/
