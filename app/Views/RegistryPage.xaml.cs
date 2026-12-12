@@ -107,14 +107,18 @@ public sealed partial class RegistryPage : Page
                          (checkedCount > 0 ? " · " + string.Format(Loc.Get("L.Registry.CheckedCount"), checkedCount) : "");
     }
 
+    /// <summary>全选：扫描类别与扫描结果一起勾上，避免「只勾了半边」的错觉。</summary>
     private void SelectAll_Click(object sender, RoutedEventArgs e)
     {
+        foreach (var category in _categories) category.IsChecked = true;
         foreach (var row in _issues) row.IsChecked = true;
         UpdateCleanActions();
     }
 
+    /// <summary>全不选：扫描类别与扫描结果一起取消。</summary>
     private void SelectNone_Click(object sender, RoutedEventArgs e)
     {
+        foreach (var category in _categories) category.IsChecked = false;
         foreach (var row in _issues) row.IsChecked = false;
         UpdateCleanActions();
     }
