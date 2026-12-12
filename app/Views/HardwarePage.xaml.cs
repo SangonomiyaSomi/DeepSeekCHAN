@@ -674,12 +674,10 @@ public sealed partial class HardwarePage : Page
         FillGpuBox(_advGpu1, names, false);
         FillGpuBox(_advGpu2, names, true);
 
-        var primary = _gpuChoices.Count > 0 ? _gpuChoices[0] : null;
-        var nvidia = primary?.Nvidia ?? false;
         if (_advCategory is not null)
         {
             _advCategory.Items.Clear();
-            foreach (var category in GpuInfoProvider.CategoriesFor(nvidia))
+            foreach (var category in GpuInfoProvider.CategoriesFor())
             {
                 _advCategory.Items.Add(new ComboBoxItem { Content = Loc.Get("L.Hardware." + category), Tag = category });
             }
@@ -725,7 +723,9 @@ public sealed partial class HardwarePage : Page
             box.Items.Add(new ComboBoxItem { Content = choice.Name, Tag = choice.Index });
         }
         if (box.Items.Count == 0) return;
-        box.SelectedIndex = previous >= 0 && previous < box.Items.Count ? previous : 0;
+        // 第二块卡：默认“无”，但如果机器确实有两块及以上显卡，默认并排显示第二块。
+        var fallback = allowNone && _gpuChoices.Count >= 2 ? 2 : 0;
+        box.SelectedIndex = previous >= 0 && previous < box.Items.Count ? previous : fallback;
     }
 
     private int BoxIndex(ComboBox? box)
@@ -834,6 +834,39 @@ public sealed partial class HardwarePage : Page
 
         foreach (var index in indices)
         {
+            // Intel 显卡暂不支持高级信息：直接给提示卡，不显示一堆“—”。
+            if (GpuInfoProvider.IsIntel(index))
+            {
+                var intelHint = new Border { Style = (Style)Application.Current.Resources["CardBorder"], MinWidth = 320 };
+                var intelStack = new StackPanel { Spacing = 6 };
+                intelStack.Children.Add(new TextBlock
+                {
+                    Text = GpuInfoProvider.EnumerateChoices().FirstOrDefault(choice => choice.Index == index)?.Name ?? "—",
+                    Style = (Style)Application.Current.Resources["SectionTitleText"],
+                    Margin = new Thickness(0, 0, 0, 4),
+                });
+                intelStack.Children.Add(Row("L.Hardware.Adv.Unverified", Loc.Get("L.Hardware.Adv.IntelUnsupported"), 150));
+                intelHint.Child = intelStack;
+                _advHost.Children.Add(intelHint);
+                continue;
+            }
+
+            // CUDA / DLSS 只适用于 NVIDIA；AMD 卡选中这两项时给出明确提示而不是空白卡片。
+            if (category is "AdvCuda" or "AdvDlss" && !GpuInfoProvider.IsNvidia(index))
+            {
+                var hint = new Border { Style = (Style)Application.Current.Resources["CardBorder"], MinWidth = 320 };
+                var hintStack = new StackPanel { Spacing = 6 };
+                hintStack.Children.Add(new TextBlock
+                {
+                    Text = GpuInfoProvider.EnumerateChoices().FirstOrDefault(choice => choice.Index == index)?.Name ?? "—",
+                    Style = (Style)Application.Current.Resources["SectionTitleText"],
+                    Margin = new Thickness(0, 0, 0, 4),
+                });
+                hintStack.Children.Add(Row("L.Hardware.Adv.Unverified", Loc.Get("L.Hardware.Adv.NotNvidia"), 150));
+                hint.Child = hintStack;
+                _advHost.Children.Add(hint);
+                continue;
+            }
             var items = GpuInfoProvider.AdvancedFor(index, category);
             var card = new Border { Style = (Style)Application.Current.Resources["CardBorder"], MinWidth = 520 };
             var stack = new StackPanel { Spacing = 6 };

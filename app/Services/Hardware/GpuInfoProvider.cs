@@ -366,7 +366,7 @@ public static class GpuInfoProvider
     }
 
     /// <summary>NVIDIA 驱动自带的 nvidia-smi 提供温度/频率/占用/功耗；没有该工具或非 NVIDIA 卡时静默跳过。</summary>
-    private static List<HardwareItem>? NvidiaSmi()
+    private static List<HardwareItem>? NvidiaSmi(int ordinal = 0)
     {
         try
         {
@@ -386,8 +386,9 @@ public static class GpuInfoProvider
             if (process is null) return null;
             var output = process.StandardOutput.ReadToEnd();
             process.WaitForExit(5000);
-            var line = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
-            if (line is null) return null;
+            var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (lines.Length == 0) return null;
+            var line = lines[Math.Clamp(ordinal, 0, lines.Length - 1)];
             var values = line.Split(',', StringSplitOptions.TrimEntries);
             if (values.Length < 8) return null;
 
@@ -417,10 +418,33 @@ public static class GpuInfoProvider
 
     public static List<GpuChoice> EnumerateChoices()
     {
+        // 以注册表显示适配器为准（AMD 核显 + NVIDIA 独显会各占一项），
+        // 这样索引与 \.\DISPLAY 子键 0000/0001 对齐；ADL 只用来补名称。
         var list = new List<GpuChoice>();
+        IReadOnlyList<GpuAdl.Snapshot> amd = [];
         try
         {
-            foreach (var snapshot in GpuAdl.ReadAll())
+            amd = GpuAdl.ReadAll();
+        }
+        catch
+        {
+        }
+
+        foreach (var adapter in ReadAdapterIdentities())
+        {
+            var index = AdapterIndexOf(adapter.Group);
+            if (index < 0) index = list.Count;
+            var snapshot = FindSnapshot(amd, adapter.MatchingDeviceId);
+            var name = snapshot?.Name is { Length: > 0 } adlName ? adlName : adapter.Description;
+            var nvidia = snapshot?.VendorId == 0x10DE
+                || (adapter.MatchingDeviceId ?? string.Empty).Contains("VEN_10DE", StringComparison.OrdinalIgnoreCase)
+                || (adapter.Description ?? string.Empty).Contains("NVIDIA", StringComparison.OrdinalIgnoreCase);
+            list.Add(new GpuChoice(index, string.IsNullOrWhiteSpace(name) ? "GPU " + index : name, nvidia));
+        }
+
+        if (list.Count == 0)
+        {
+            foreach (var snapshot in amd)
             {
                 list.Add(new GpuChoice(
                     snapshot.AdapterIndex,
@@ -428,22 +452,13 @@ public static class GpuInfoProvider
                     snapshot.VendorId == 0x10DE));
             }
         }
-        catch
-        {
-        }
-
-        if (list.Count == 0)
-        {
-            // 没有 ADL 的机器（例如纯 N 卡）用注册表里的适配器兜底。
-            foreach (var adapter in ReadAdapterIdentities())
-            {
-                var nvidia = (adapter.MatchingDeviceId ?? "").Contains("VEN_10DE", StringComparison.OrdinalIgnoreCase);
-                list.Add(new GpuChoice(list.Count, adapter.Description, nvidia));
-            }
-        }
 
         return list;
     }
+
+    /// <summary>注册表里的 Group 名形如 Gpu0000，取出末尾的编号。</summary>
+    private static int AdapterIndexOf(string group)
+        => group.Length >= 4 && int.TryParse(group[^4..], out var value) ? value : -1;
 
     /// <summary>单块显卡的传感器表（1 秒刷新用）。</summary>
     public static List<HardwareItem> SensorsFor(int adapterIndex)
@@ -452,13 +467,14 @@ public static class GpuInfoProvider
         var group = "Sensors" + adapterIndex;
         try
         {
-            var snapshot = GpuAdl.ReadAll().FirstOrDefault(candidate => candidate.AdapterIndex == adapterIndex);
+            var snapshot = SnapshotOf(adapterIndex);
             if (snapshot is null)
             {
-                var nvidia = NvidiaSmi();
-                if (nvidia is not null && adapterIndex == 0)
+                // 非 AMD 卡：NVIDIA 走 nvidia-smi（按第几块 N 卡取对应行）。
+                if (IsNvidia(adapterIndex))
                 {
-                    items.AddRange(nvidia.Select(item => item with { Group = group }));
+                    var nvidia = NvidiaSmi(NvidiaOrdinal(adapterIndex));
+                    if (nvidia is not null) items.AddRange(nvidia.Select(item => item with { Group = group }));
                 }
                 return items;
             }
@@ -478,10 +494,53 @@ public static class GpuInfoProvider
         return items;
     }
 
-    /// <summary>高级页的分节名称（按厂商）。GPU-Z 里 N 卡多 NVIDIA BIOS / CUDA、A 卡是 AMD BIOS。</summary>
-    public static string[] CategoriesFor(bool nvidia) => nvidia
-        ? ["AdvGeneral", "AdvNvBios", "AdvResizableBar", "AdvDlss", "AdvWddm", "AdvDxva", "AdvDx9", "AdvDx10", "AdvDx11", "AdvDx12", "AdvOpenCL", "AdvCuda", "AdvVulkan"]
-        : ["AdvGeneral", "AdvAmdBios", "AdvResizableBar", "AdvWddm", "AdvDxva", "AdvDx9", "AdvDx10", "AdvDx11", "AdvDx12", "AdvOpenCL", "AdvVulkan"];
+    /// <summary>高级页分节：BIOS 合并为一项，CUDA / DLSS 只在选中 NVIDIA 卡时才有内容。</summary>
+    public static string[] CategoriesFor() =>
+        ["AdvGeneral", "AdvBios", "AdvResizableBar", "AdvDlss", "AdvWddm", "AdvDxva",
+         "AdvDx9", "AdvDx10", "AdvDx11", "AdvDx12", "AdvOpenCL", "AdvCuda", "AdvVulkan"];
+
+    /// <summary>该适配器是否为 Intel（本程序暂不支持其高级信息）。</summary>
+    public static bool IsIntel(int adapterIndex)
+    {
+        var snapshot = SnapshotOf(adapterIndex);
+        if (snapshot is not null) return snapshot.VendorId == 0x8086;
+        var identities = ReadAdapterIdentities();
+        var adapter = identities.FirstOrDefault(candidate => candidate.Group == "Gpu" + adapterIndex.ToString("D4"))
+            ?? (adapterIndex >= 0 && adapterIndex < identities.Count ? identities[adapterIndex] : null);
+        var matching = adapter?.MatchingDeviceId ?? string.Empty;
+        return matching.Contains("VEN_8086", StringComparison.OrdinalIgnoreCase)
+            || (adapter?.Description?.Contains("Intel", StringComparison.OrdinalIgnoreCase) ?? false);
+    }
+
+    /// <summary>该适配器是否为 NVIDIA（用于决定 CUDA / DLSS 是否适用）。</summary>
+    public static bool IsNvidia(int adapterIndex)
+    {
+        var snapshot = SnapshotOf(adapterIndex);
+        if (snapshot is not null) return snapshot.VendorId == 0x10DE;
+        var identities = ReadAdapterIdentities();
+        var adapter = identities.FirstOrDefault(candidate => candidate.Group == "Gpu" + adapterIndex.ToString("D4"))
+            ?? (adapterIndex >= 0 && adapterIndex < identities.Count ? identities[adapterIndex] : null);
+        var matching = adapter?.MatchingDeviceId ?? string.Empty;
+        return matching.Contains("VEN_10DE", StringComparison.OrdinalIgnoreCase)
+            || (adapter?.Description?.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) ?? false);
+    }
+
+    private static GpuAdl.Snapshot? SnapshotOf(int adapterIndex)
+    {
+        try
+        {
+            // ADL 的 AdapterIndex 是它自己的枚举序号，和注册表编号不一定相同；
+            // 用注册表里该适配器的 PnP 串去反查 ADL 快照。
+            var identities = ReadAdapterIdentities();
+            var adapter = identities.FirstOrDefault(candidate => candidate.Group == "Gpu" + adapterIndex.ToString("D4"))
+                ?? (adapterIndex >= 0 && adapterIndex < identities.Count ? identities[adapterIndex] : null);
+            return FindSnapshot(GpuAdl.ReadAll(), adapter?.MatchingDeviceId);
+        }
+        catch
+        {
+            return null;
+        }
+    }
 
     /// <summary>单块显卡 + 单个分节的内容。</summary>
     public static List<HardwareItem> AdvancedFor(int adapterIndex, string category)
@@ -523,23 +582,46 @@ public static class GpuInfoProvider
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.Ulps", Ulps()));
                 break;
 
-            case "AdvAmdBios":
-            case "AdvNvBios":
+            case "AdvBios":
             {
-                // 从 VBIOS 里解析的字段（Build Date / Bootup Message / Filename 等）需要 GPU-Z 那样的
-                // 内核驱动读 ROM，本程序拿不到，按"读不到留空"处理。
-                var bios = snapshot is not null ? BiosText(snapshot, adapter?.BiosString) : adapter?.BiosString;
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosVersionRow", string.IsNullOrWhiteSpace(bios) ? "—" : bios));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.BuildDate", "—"));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosPartNumber", string.IsNullOrWhiteSpace(bios) ? "—" : bios));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosGpu", Codename(bios)));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosBus", "PCI_EXPRESS"));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosMemory", "—"));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.BootupMessage", "—"));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.FileName", "—"));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.Changelist", "—"));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.BuildNumber", "—"));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.ConfigFile", "—"));
+                // 合并后的 BIOS 分节：按厂商输出对应条目。VBIOS 内部字段（Build Date / Bootup Message /
+                // Memory Support 等）要像 GPU-Z 那样读 ROM 才能拿到，这里读不到就留「—」。
+                if (IsNvidia(adapterIndex))
+                {
+                    var vbios = NvidiaVbios(adapterIndex);
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosVersionRow",
+                        string.IsNullOrWhiteSpace(vbios) ? "—" : vbios.ToUpperInvariant()));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BuildDate", "—"));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosMessage", "—"));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosBoardId", "—"));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosPowerMin", "—"));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosPowerDefault", "—"));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosPowerMax", "—"));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosPowerRange", "—"));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosMemorySupport", "—"));
+                }
+                else
+                {
+                    // AMD：Version / Part # / Build Date 分别来自 ADL 的 BIOS 结构，读不到再退回注册表串。
+                    var biosFallback = snapshot is not null ? BiosText(snapshot, adapter?.BiosString) : adapter?.BiosString;
+                    var version = string.IsNullOrWhiteSpace(snapshot?.BiosVersion) ? biosFallback : snapshot!.BiosVersion;
+                    var partNumber = string.IsNullOrWhiteSpace(snapshot?.BiosPartNumber) ? biosFallback : snapshot!.BiosPartNumber;
+                    // 部分 AMD 驱动只给 Part #，没有独立 VBIOS 版本号，此时不重复显示同一个串。
+                    var versionText = string.IsNullOrWhiteSpace(version) || version == partNumber ? "—" : version;
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosVersionRow", versionText));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BuildDate",
+                        string.IsNullOrWhiteSpace(snapshot?.BiosDate) ? "—" : snapshot!.BiosDate));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosPartNumber", string.IsNullOrWhiteSpace(partNumber) ? "—" : partNumber));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosGpu", Codename(partNumber ?? biosFallback)));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosBus", "PCI_EXPRESS"));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BiosMemory",
+                        snapshot is { MemorySizeMb: > 0 } ? snapshot.MemorySizeMb + " MB" : "—"));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BootupMessage", "—"));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.FileName", "—"));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.Changelist", "—"));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.BuildNumber", "—"));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.ConfigFile", "—"));
+                }
                 break;
             }
 
@@ -896,8 +978,61 @@ public static class GpuInfoProvider
                 break;
 
             case "AdvCuda":
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaDriver", FileVersion(Path.Combine(Environment.SystemDirectory, "nvcuda.dll"))));
+            {
+                // 与 GPU-Z 的 CUDA 分节对齐；能通过 nvcuda 驱动 API 读到的填实，读不到的留「—」。
+                var cuda = CudaProbe.Read(NvidiaOrdinal(adapterIndex));
+                if (cuda is null)
+                {
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.Unverified", "—"));
+                    break;
+                }
+                var coresPerSm = cuda.Major switch
+                {
+                    8 => 128,
+                    7 => 64,
+                    6 => 64,
+                    5 => 128,
+                    _ => 0,
+                };
+                var capability = cuda.Major + "." + cuda.Minor;
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaDeviceName", cuda.Name));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaComputeCapability", capability));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaProcessorCount", cuda.MultiProcessors.ToString()));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaCoresPerProcessor", coresPerSm > 0 ? coresPerSm.ToString() : "—"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaGpuClock", (cuda.ClockKhz / 1000.0).ToString("0.0") + " MHz"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaMemoryClock", (cuda.MemoryClockKhz / 1000.0).ToString("0.0") + " MHz"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaBusWidth", cuda.BusWidth.ToString()));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaL2Cache", (cuda.L2Cache / 1024) + " KB"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaL2Persist",
+                    cuda.PersistingL2 > 0 ? "up to " + (cuda.PersistingL2 / 1024 / 1024) + " MB" : "—"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaGlobalMemory", (cuda.GlobalMemory / 1024 / 1024) + " MB"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaAsyncEngines", cuda.AsyncEngines.ToString()));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaSpDpRatio", cuda.Major >= 8 ? "1:64" : "—"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaEcc", YesNo(cuda.EccEnabled != 0)));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaTcc", YesNo(cuda.TccDriver != 0)));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaComputeMode", cuda.ComputeMode == 0 ? "Default" : cuda.ComputeMode.ToString()));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaIntegrated", YesNo(cuda.Integrated != 0)));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaMapHost", YesNo(cuda.CanMapHostMemory != 0)));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaThreadsPerSm", cuda.MaxThreadsPerMultiProcessor.ToString()));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaShmemPerSm", (cuda.MaxSharedPerMultiProcessor / 1024) + " KB"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaBlocksPerSm", cuda.MaxBlocksPerMultiProcessor.ToString()));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaMaxBlockSize",
+                    cuda.MaxBlockX + " x " + cuda.MaxBlockY + " x " + cuda.MaxBlockZ));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaMaxThreadsPerBlock", cuda.MaxThreadsPerBlock.ToString()));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaShmemPerBlock", (cuda.MaxSharedPerBlock / 1024) + " KB"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaShmemPerBlockOptin", (cuda.MaxSharedPerBlockOptin / 1024) + " KB"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaMaxGridSize",
+                    cuda.MaxGridX + " x " + cuda.MaxGridY + " x " + cuda.MaxGridZ));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaRegistersPerBlock", cuda.MaxRegistersPerBlock.ToString()));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaRegistersPerSm", cuda.MaxRegistersPerMultiProcessor.ToString()));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaConstantMemory", (cuda.TotalConstant / 1024) + " KB"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaWarpSize", cuda.WarpSize + " Threads"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaMaxPitch", (cuda.MaxPitch / 1024) + " KB"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaTextureAlignment", cuda.TextureAlignment + " Bytes"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaGpuOverlap", YesNo(cuda.GpuOverlap != 0)));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.CudaKernelTimeout", YesNo(cuda.KernelTimeout != 0)));
                 break;
+            }
 
             case "AdvDlss":
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.DlssVersion", DlssVersion()));
@@ -906,6 +1041,50 @@ public static class GpuInfoProvider
 
         if (items.Count == 0) items.Add(new HardwareItem(group, "L.Hardware.Adv.Unverified", "—"));
         return items;
+    }
+
+    /// <summary>NVIDIA 显卡在 CUDA 里的序号（0 起），按注册表里的 NVIDIA 适配器顺序计算。</summary>
+    private static int NvidiaOrdinal(int adapterIndex)
+    {
+        var identities = ReadAdapterIdentities();
+        var ordinal = 0;
+        for (var index = 0; index < identities.Count; index++)
+        {
+            var matching = identities[index].MatchingDeviceId ?? string.Empty;
+            var isNvidia = matching.Contains("VEN_10DE", StringComparison.OrdinalIgnoreCase);
+            if (index == adapterIndex) return isNvidia ? ordinal : -1;
+            if (isNvidia) ordinal++;
+        }
+        return -1;
+    }
+
+    /// <summary>VBIOS 版本：nvidia-smi 的 vbios_version 与 GPU-Z 显示一致（如 95.06.1E.00.89）。</summary>
+    private static string? NvidiaVbios(int adapterIndex)
+    {
+        var ordinal = NvidiaOrdinal(adapterIndex);
+        if (ordinal < 0) return null;
+        try
+        {
+            var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "nvidia-smi.exe"),
+                "--query-gpu=vbios_version --format=csv,noheader")
+            {
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            using var process = System.Diagnostics.Process.Start(start);
+            if (process is null) return null;
+            var output = process.StandardOutput.ReadToEnd();
+            _ = process.StandardError.ReadToEnd();
+            process.WaitForExit(4000);
+            var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            return ordinal < lines.Length ? lines[ordinal].Trim() : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     /// <summary>驱动日期：优先用注册表里的 DriverDate，取不到时用适配器记录里的值。</summary>

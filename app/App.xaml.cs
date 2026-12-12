@@ -49,6 +49,37 @@ public partial class App : Application
             return;
         }
 
+        // 诊断入口：DeepSeekCHAN.exe --gpu-probe <输出文件>，Dump 显卡枚举与各分节条目后退出。
+        if (commandLine.Length >= 3 && commandLine[1] == "--gpu-probe")
+        {
+            try
+            {
+                var sb = new System.Text.StringBuilder();
+                foreach (var choice in DeepSeekCHAN.Services.Hardware.GpuInfoProvider.EnumerateChoices())
+                {
+                    sb.AppendLine($"GPU {choice.Index}: {choice.Name} nvidia={choice.Nvidia}");
+                }
+                foreach (var choice in DeepSeekCHAN.Services.Hardware.GpuInfoProvider.EnumerateChoices())
+                {
+                    foreach (var category in new[] { "AdvBios", "AdvCuda", "AdvGeneral" })
+                    {
+                        sb.AppendLine($"--- GPU {choice.Index} {category} ---");
+                        foreach (var item in DeepSeekCHAN.Services.Hardware.GpuInfoProvider.AdvancedFor(choice.Index, category))
+                        {
+                            sb.AppendLine(item.LabelKey + " = " + item.Value);
+                        }
+                    }
+                }
+                System.IO.File.WriteAllText(commandLine[2], sb.ToString());
+            }
+            catch (Exception ex)
+            {
+                System.IO.File.WriteAllText(commandLine[2], "ERROR: " + ex);
+            }
+            Environment.Exit(0);
+            return;
+        }
+
         if (!SingleInstanceGuard.TryAcquire())
         {
             SingleInstanceGuard.ActivateExisting();
