@@ -1808,7 +1808,8 @@
         "VkHeap": "Memory",
         "VkSectionSparse": "Sparse Properties",
         "VkSectionMemory": "Memory",
-        "NeedsPci": "— (needs PCI config space)"
+        "NeedsPci": "— (needs PCI config space)",
+        "InternalDac": "Internal DAC (400MHz)"
       },
       "AdvGeneral": "General",
       "AdvAmdBios": "AMD BIOS",

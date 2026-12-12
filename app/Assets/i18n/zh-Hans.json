@@ -1808,7 +1808,8 @@
         "VkHeap": "显存堆",
         "VkSectionSparse": "Sparse 属性",
         "VkSectionMemory": "显存",
-        "NeedsPci": "—（需 PCI 配置空间）"
+        "NeedsPci": "—（需 PCI 配置空间）",
+        "InternalDac": "内部 DAC（400MHz）"
       },
       "AdvGeneral": "常规",
       "AdvAmdBios": "AMD BIOS",
