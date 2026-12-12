@@ -37,11 +37,11 @@ Unzip and run `DeepSeekCHAN.exe` (administrator is required by the manifest).
 
 Requirements: Windows 10 19041+ / Windows 11, .NET SDK 10, Windows App SDK.
 
-Third-party upstream sources are not vendored (size and licensing). Clone them into `pro/` first:
+Third-party upstream sources are not vendored (size and licensing). Clone them next to this repository so the project references resolve:
 
 ```powershell
-git clone https://github.com/marticliment/UniGetUI.git pro/UniGetUI
-git clone https://github.com/lostindark/DriverStoreExplorer.git pro/DriverStoreExplorer
+git clone https://github.com/marticliment/UniGetUI.git ..\UniGetUI
+git clone https://github.com/lostindark/DriverStoreExplorer.git ..\DriverStoreExplorer
 
 dotnet build app/DeepSeekCHAN.App.csproj -c Debug -p:Platform=x64
 ```
@@ -66,9 +66,10 @@ app/                  Main WinUI 3 project
   Services/           Defrag, Hardware, Rules, Drivers, …
   Views/              XAML pages
 docs/                 Reverse-engineering notes and screenshots
+img/                  Logo and mascot artwork
 tools/data/Data.xml   Dism++ cleanup rule data
 scripts/              Release build script
-pro/                  Upstream sources (git-ignored, clone locally)
+temp/                 Local scratch scripts and captures (git-ignored)
 ```
 
 ## Credits & license

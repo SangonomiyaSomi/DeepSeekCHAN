@@ -1514,7 +1514,9 @@
         "NoDriveLetter": "—（未分配盘符）",
         "NoStandard": "—（未上报）",
         "NoFeatures": "—（未上报）",
-        "NoValue": "—"
+        "NoValue": "—",
+        "AdminForSmart": "需要管理员权限才能读取 SMART",
+        "SmartHint": "SMART"
       },
       "Gpu": {
         "Name": "名称",
