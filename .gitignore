@@ -22,3 +22,8 @@ desktop.ini
 
 # Local analysis scratch
 /analysis/tmp/
+
+tools/Launcher/payload.zip
+release/single-stage/
+release/single-launcher/
+
