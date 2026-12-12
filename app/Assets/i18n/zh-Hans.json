@@ -1581,7 +1581,13 @@
         "OpenGL": "OpenGL",
         "DirectML": "DirectML",
         "SelectGpu": "选择显卡",
-        "NoneOption": "无"
+        "NoneOption": "无",
+        "SensorGpuTemp": "GPU 温度",
+        "SensorGfxTemp": "GFX 温度",
+        "SensorSocTemp": "SoC 温度",
+        "SensorGpuLoad": "GPU 占用",
+        "SensorGpuVoltage": "GPU 电压",
+        "SensorFclk": "FCLK 频率"
       },
       "Adv": {
         "Category": "分类",

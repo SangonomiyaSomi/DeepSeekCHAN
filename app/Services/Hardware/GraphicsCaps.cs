@@ -24,44 +24,88 @@ internal static class GraphicsCaps
 
     public sealed record VideoDecoder(string Guid, bool Supported, IReadOnlyList<string> Formats, IReadOnlyList<bool> Resolutions);
 
-    private static AdapterMemory? _adapter;
-    private static bool _adapterTried;
-    private static D3D9Caps? _d3d9;
-    private static bool _d3d9Tried;
+    private static readonly Dictionary<int, AdapterMemory?> _adapters = [];
+    private static readonly Dictionary<int, D3D9Caps?> _d3d9Caps = [];
     private static FeatureLevels? _levels;
     private static List<VideoDecoder>? _decoders;
 
-    public static AdapterMemory? PrimaryAdapter()
+    public static AdapterMemory? PrimaryAdapter() => AdapterAt(0);
+
+    /// <summary>按 DXGI 适配器序号取内存/名称；同一序号结果缓存。</summary>
+    public static AdapterMemory? AdapterAt(int index)
     {
-        if (_adapterTried) return _adapter;
-        _adapterTried = true;
+        lock (_adapters)
+        {
+            if (_adapters.TryGetValue(index, out var cached)) return cached;
+        }
+
+        AdapterMemory? result = null;
+        IntPtr factoryPtr = IntPtr.Zero;
+        IntPtr adapterPtr = IntPtr.Zero;
         try
         {
             var iid = typeof(IDXGIFactory1).GUID;
-            if (CreateDXGIFactory1(ref iid, out var factoryPtr) != 0 || factoryPtr == IntPtr.Zero) return null;
-            var factory = (IDXGIFactory1)Marshal.GetObjectForIUnknown(factoryPtr);
-            Marshal.Release(factoryPtr);
-            if (factory.EnumAdapters1(0, out var adapterPtr) != 0 || adapterPtr == IntPtr.Zero) return null;
-            var adapter = (IDXGIAdapter1)Marshal.GetObjectForIUnknown(adapterPtr);
-            Marshal.Release(adapterPtr);
-            if (adapter.GetDesc1(out var desc) != 0) return null;
-            _adapter = new AdapterMemory(desc.Description ?? string.Empty, (long)desc.DedicatedVideoMemory,
-                (long)desc.DedicatedSystemMemory, (long)desc.SharedSystemMemory, desc.VendorId, desc.DeviceId);
-            Marshal.ReleaseComObject(adapter);
-            Marshal.ReleaseComObject(factory);
+            if (CreateDXGIFactory1(ref iid, out factoryPtr) == 0 && factoryPtr != IntPtr.Zero)
+            {
+                var factory = (IDXGIFactory1)Marshal.GetObjectForIUnknown(factoryPtr);
+                if (factory.EnumAdapters1((uint)index, out adapterPtr) == 0 && adapterPtr != IntPtr.Zero)
+                {
+                    var adapter = (IDXGIAdapter1)Marshal.GetObjectForIUnknown(adapterPtr);
+                    if (adapter.GetDesc1(out var desc) == 0)
+                    {
+                        result = new AdapterMemory(desc.Description ?? string.Empty, (long)desc.DedicatedVideoMemory,
+                            (long)desc.DedicatedSystemMemory, (long)desc.SharedSystemMemory, desc.VendorId, desc.DeviceId);
+                    }
+                    Marshal.ReleaseComObject(adapter);
+                }
+                Marshal.ReleaseComObject(factory);
+            }
         }
         catch
         {
-            _adapter = null;
+            result = null;
         }
-        return _adapter;
+        finally
+        {
+            if (adapterPtr != IntPtr.Zero) Marshal.Release(adapterPtr);
+            if (factoryPtr != IntPtr.Zero) Marshal.Release(factoryPtr);
+        }
+
+        lock (_adapters) _adapters[index] = result;
+        return result;
+    }
+
+    /// <summary>取 DXGI 适配器指针（调用方负责 Release）；失败返回 IntPtr.Zero。</summary>
+    private static IntPtr AdapterPointer(int index)
+    {
+        IntPtr factoryPtr = IntPtr.Zero;
+        try
+        {
+            var iid = typeof(IDXGIFactory1).GUID;
+            if (CreateDXGIFactory1(ref iid, out factoryPtr) != 0 || factoryPtr == IntPtr.Zero) return IntPtr.Zero;
+            var factory = (IDXGIFactory1)Marshal.GetObjectForIUnknown(factoryPtr);
+            var hr = factory.EnumAdapters1((uint)index, out var adapterPtr);
+            Marshal.ReleaseComObject(factory);
+            return hr == 0 ? adapterPtr : IntPtr.Zero;
+        }
+        catch
+        {
+            return IntPtr.Zero;
+        }
+        finally
+        {
+            if (factoryPtr != IntPtr.Zero) Marshal.Release(factoryPtr);
+        }
     }
 
     /// <summary>D3D9 设备能力。结构按 d3d9caps.h 的字段顺序读取固定偏移。</summary>
-    public static D3D9Caps? D3D9()
+    public static D3D9Caps? D3D9(int adapterIndex = 0)
     {
-        if (_d3d9Tried) return _d3d9;
-        _d3d9Tried = true;
+        lock (_d3d9Caps)
+        {
+            if (_d3d9Caps.TryGetValue(adapterIndex, out var cached)) return cached;
+        }
+        D3D9Caps? result = null;
         try
         {
             var d3d9 = Direct3DCreate9(0x20);
@@ -73,7 +117,7 @@ internal static class GraphicsCaps
             var handle = GCHandle.Alloc(caps, GCHandleType.Pinned);
             try
             {
-                var hr = getCaps(d3d9, 0, 1 /* D3DDEVTYPE_HAL */, handle.AddrOfPinnedObject());
+                var hr = getCaps(d3d9, (uint)adapterIndex, 1 /* D3DDEVTYPE_HAL */, handle.AddrOfPinnedObject());
                 if (hr != 0) return null;
             }
             finally
@@ -82,16 +126,18 @@ internal static class GraphicsCaps
             }
 
             uint U32(int offset) => BitConverter.ToUInt32(caps, offset);
-            _d3d9 = new D3D9Caps(U32(196), U32(204), U32(88), U32(92), U32(96), U32(100), U32(104), U32(108),
+            result = new D3D9Caps(U32(196), U32(204), U32(88), U32(92), U32(96), U32(100), U32(104), U32(108),
                 U32(148), U32(152), U32(160), U32(164), U32(168), (uint)BitConverter.ToSingle(caps, 176), U32(180), U32(188), U32(192), U32(200),
                 U32(8), U32(12), U32(16), U32(20), U32(24), U32(28), U32(36), U32(40), U32(44), U32(48), U32(52), U32(56), U32(60),
                 caps.Length >= 244 ? U32(240) : 0);
+            Marshal.Release(d3d9);
         }
         catch
         {
-            _d3d9 = null;
+            result = null;
         }
-        return _d3d9;
+        lock (_d3d9Caps) _d3d9Caps[adapterIndex] = result;
+        return result;
     }
 
     public static FeatureLevels Levels()
@@ -122,20 +168,15 @@ public sealed record OpenClInfo(string PlatformName, string PlatformVendor, stri
 
     private static OpenClInfo? _opencl;
     private static bool _openclTried;
-    private static List<VideoDecoder>? _videoDecoders;
-    private static bool _videoTried;
+
 
     /// <summary>DXVA 探测失败时的原因（HRESULT / 查询接口返回值）。</summary>
     public static string LastVideoError { get; private set; } = string.Empty;
 
-public static OpenClInfo? OpenCl()
+private static OpenClInfo? OpenClFor(IntPtr platform, IntPtr device)
     {
-        if (_openclTried) return _opencl;
-        _openclTried = true;
         try
         {
-            if (clGetPlatformIDs(1, out var platform, out var platformCount) != 0 || platformCount == 0) return null;
-            if (clGetDeviceIDs(platform, 0xFFFFFFFF /* CL_DEVICE_TYPE_ALL */, 1, out var device, out var deviceCount) != 0 || deviceCount == 0) return null;
 
             string QueryString(bool isPlatform, uint name)
             {
@@ -202,7 +243,7 @@ public static OpenClInfo? OpenCl()
             var singleFp = (uint)QueryValue(0x101B, 8);
             var halfFp = (uint)QueryValue(0x1033, 8);
 
-            _opencl = new OpenClInfo(
+            return new OpenClInfo(
                 QueryString(true, 0x0902),
                 QueryString(true, 0x0903),
                 QueryString(true, 0x0900),
@@ -229,17 +270,132 @@ public static OpenClInfo? OpenCl()
         }
         catch
         {
-            _opencl = null;
+            return null;
         }
-        return _opencl;
-    }    /// <summary>GPU-Z OpenCL 分节的完整条目表（按界面顺序）。取不到的项返回 "—"。</summary>
-    public static List<(string LabelKey, string Value)> OpenClItems()
+    }
+
+    /// <summary>跨所有 OpenCL 平台找与适配器名称匹配的设备（AMD 与 NVIDIA 各有一个平台）。</summary>
+    private static (IntPtr Platform, IntPtr Device) FindOpenClDevice(int adapterIndex, string? adapterNameHint)
+    {
+        var platforms = new IntPtr[8];
+        if (clGetPlatformIDsMany((uint)platforms.Length, platforms, out var platformCount) != 0 || platformCount == 0)
+        {
+            return (IntPtr.Zero, IntPtr.Zero);
+        }
+        var adapterName = !string.IsNullOrWhiteSpace(adapterNameHint)
+            ? adapterNameHint!
+            : AdapterAt(adapterIndex)?.Name ?? string.Empty;
+        var wantNvidia = adapterName.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase);
+        var wantAmd = adapterName.Contains("AMD", StringComparison.OrdinalIgnoreCase)
+            || adapterName.Contains("Radeon", StringComparison.OrdinalIgnoreCase);
+        for (var index = 0; index < (int)platformCount; index++)
+        {
+            var device = SelectOpenClDevice(platforms[index], adapterIndex, adapterNameHint);
+            if (device == IntPtr.Zero) continue;
+            if (!wantNvidia && !wantAmd) return (platforms[index], device);
+            var name = OpenClDeviceName(device);
+            if (wantNvidia && name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase)) return (platforms[index], device);
+            if (wantAmd && !name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase)) return (platforms[index], device);
+        }
+        return (IntPtr.Zero, IntPtr.Zero);
+    }
+
+    private static string OpenClDeviceName(IntPtr device)
+    {
+        var size = UIntPtr.Zero;
+        if (clGetDeviceInfo(device, 0x102B, UIntPtr.Zero, IntPtr.Zero, ref size) != 0) return string.Empty;
+        var length = (int)size.ToUInt64();
+        if (length <= 1) return string.Empty;
+        var buffer = new byte[length];
+        var handle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+        try
+        {
+            if (clGetDeviceInfo(device, 0x102B, size, handle.AddrOfPinnedObject(), ref size) != 0) return string.Empty;
+            return System.Text.Encoding.UTF8.GetString(buffer).TrimEnd((char)0);
+        }
+        finally
+        {
+            handle.Free();
+        }
+    }
+
+    /// <summary>按显卡序号挑 OpenCL 设备：优先用设备名与 DXGI 适配器名匹配，其次按序号。</summary>
+    private static IntPtr SelectOpenClDevice(IntPtr platform, int adapterIndex, string? adapterNameHint = null)
+    {
+        try
+        {
+            var devices = new IntPtr[16];
+            if (clGetDeviceIDsMany(platform, 0xFFFFFFFF, (uint)devices.Length, devices, out var count) != 0 || count == 0) return IntPtr.Zero;
+
+            string DeviceName(IntPtr candidate)
+            {
+                var size = UIntPtr.Zero;
+                if (clGetDeviceInfo(candidate, 0x102B, UIntPtr.Zero, IntPtr.Zero, ref size) != 0) return string.Empty;
+                var length = (int)size.ToUInt64();
+                if (length <= 1) return string.Empty;
+                var buffer = new byte[length];
+                var handle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
+                try
+                {
+                    if (clGetDeviceInfo(candidate, 0x102B, size, handle.AddrOfPinnedObject(), ref size) != 0) return string.Empty;
+                    return System.Text.Encoding.UTF8.GetString(buffer).TrimEnd('\0');
+                }
+                finally
+                {
+                    handle.Free();
+                }
+            }
+
+            var adapterName = !string.IsNullOrWhiteSpace(adapterNameHint)
+                ? adapterNameHint!
+                : AdapterAt(adapterIndex)?.Name ?? string.Empty;
+            var wantNvidia = adapterName.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase);
+            var wantAmd = adapterName.Contains("AMD", StringComparison.OrdinalIgnoreCase)
+                || adapterName.Contains("Radeon", StringComparison.OrdinalIgnoreCase);
+            for (var index = 0; index < (int)count; index++)
+            {
+                var name = DeviceName(devices[index]);
+                if (wantNvidia && name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase)) return devices[index];
+                if (wantAmd && !name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase)) return devices[index];
+            }
+            return count > 0 ? devices[Math.Min(Math.Max(adapterIndex, 0), (int)count - 1)] : IntPtr.Zero;
+        }
+        catch
+        {
+            return IntPtr.Zero;
+        }
+    }
+
+    private static readonly Dictionary<int, OpenClInfo?> _openclByAdapter = [];
+
+    public static OpenClInfo? OpenCl(int adapterIndex = 0)
+    {
+        lock (_openclByAdapter)
+        {
+            if (_openclByAdapter.TryGetValue(adapterIndex, out var cached)) return cached;
+        }
+        OpenClInfo? result = null;
+        try
+        {
+            var (platform, device) = FindOpenClDevice(adapterIndex, null);
+            if (device != IntPtr.Zero) result = OpenClFor(platform, device);
+        }
+        catch
+        {
+            result = null;
+        }
+        lock (_openclByAdapter) _openclByAdapter[adapterIndex] = result;
+        return result;
+    }
+
+    /// <summary>GPU-Z OpenCL 分节的完整条目表（按界面顺序）。取不到的项返回 "—"。</summary>
+    public static List<(string LabelKey, string Value)> OpenClItems(int adapterIndex = 0, string? adapterName = null)
     {
         var list = new List<(string, string)>();
         try
         {
-            if (clGetPlatformIDs(1, out var platform, out var platformCount) != 0 || platformCount == 0) return list;
-            if (clGetDeviceIDs(platform, 0xFFFFFFFF, 1, out var device, out var deviceCount) != 0 || deviceCount == 0) return list;
+            var (platform, device) = FindOpenClDevice(adapterIndex, adapterName);
+            if (device == IntPtr.Zero) return list;
 
             string Str(uint name, bool isPlatform = false)
             {
@@ -418,11 +574,16 @@ public static OpenClInfo? OpenCl()
     }
 
     /// <summary>用 D3D11 视频设备枚举解码配置（DXVA）。</summary>
-    public static List<VideoDecoder> VideoDecoders()
+    private static readonly Dictionary<int, List<VideoDecoder>> _decodersByAdapter = [];
+
+    public static List<VideoDecoder> VideoDecoders(int adapterIndex = 0)
     {
-        if (_videoTried) return _videoDecoders ?? [];
-        _videoTried = true;
-        _videoDecoders = [];
+        lock (_decodersByAdapter)
+        {
+            if (_decodersByAdapter.TryGetValue(adapterIndex, out var cached)) return cached;
+        }
+        var decoders = new List<VideoDecoder>();
+        IntPtr adapterPtr = AdapterPointer(adapterIndex);
         IntPtr device = IntPtr.Zero;
         IntPtr videoDevice = IntPtr.Zero;
         try
@@ -435,8 +596,8 @@ public static OpenClInfo? OpenCl()
             {
                 foreach (var flags in new uint[] { 0x820, 0x800, 0x20, 0 })
                 {
-                    lastError = D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, flags, levelHandle.AddrOfPinnedObject(),
-                        (uint)levels.Length, 7, out device, out _, out _);
+                    lastError = D3D11CreateDevice(adapterPtr, adapterPtr == IntPtr.Zero ? 1u : 0u, IntPtr.Zero, flags,
+                        levelHandle.AddrOfPinnedObject(), (uint)levels.Length, 7, out device, out _, out _);
                     if (lastError == 0 && device != IntPtr.Zero) break;
                 }
             }
@@ -447,7 +608,7 @@ public static OpenClInfo? OpenCl()
             if (device == IntPtr.Zero)
             {
                 LastVideoError = "D3D11 0x" + lastError.ToString("X8");
-                return _videoDecoders;
+                return decoders;
             }
             // IID_ID3D11VideoDevice（取自 Windows SDK d3d11.h）。
             var iid = new Guid("10EC4D5B-975A-4689-B9E4-D0AAC30FE333");
@@ -455,7 +616,7 @@ public static OpenClInfo? OpenCl()
             if (query != 0 || videoDevice == IntPtr.Zero)
             {
                 LastVideoError = "QI 0x" + query.ToString("X8");
-                return _videoDecoders;
+                return decoders;
             }
 
             var vtbl = Marshal.ReadIntPtr(videoDevice);
@@ -495,7 +656,7 @@ public static OpenClInfo? OpenCl()
                     uint configCount = 0;
                     matrix.Add(getConfigCount(videoDevice, ref desc, out configCount) == 0 && configCount > 0);
                 }
-                _videoDecoders.Add(new VideoDecoder(profile.ToString("D").ToUpperInvariant(), formats.Count > 0, formats, matrix));
+                decoders.Add(new VideoDecoder(profile.ToString("D").ToUpperInvariant(), formats.Count > 0, formats, matrix));
             }
         }
         catch
@@ -506,8 +667,10 @@ public static OpenClInfo? OpenCl()
         {
             if (videoDevice != IntPtr.Zero) Marshal.Release(videoDevice);
             if (device != IntPtr.Zero) Marshal.Release(device);
+            if (adapterPtr != IntPtr.Zero) Marshal.Release(adapterPtr);
         }
-        return _videoDecoders;
+        lock (_decodersByAdapter) _decodersByAdapter[adapterIndex] = decoders;
+        return decoders;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -540,6 +703,12 @@ public static OpenClInfo? OpenCl()
 
     [DllImport("OpenCL.dll", EntryPoint = "clGetDeviceIDs")]
     private static extern int clGetDeviceIDs(IntPtr platform, uint type, uint entries, out IntPtr devices, out uint count);
+
+    [DllImport("OpenCL.dll", EntryPoint = "clGetDeviceIDs")]
+    private static extern int clGetDeviceIDsMany(IntPtr platform, uint type, uint entries, [Out] IntPtr[] devices, out uint count);
+
+    [DllImport("OpenCL.dll", EntryPoint = "clGetPlatformIDs")]
+    private static extern int clGetPlatformIDsMany(uint entries, [Out] IntPtr[] platforms, out uint count);
 
     [DllImport("OpenCL.dll", EntryPoint = "clGetDeviceInfo")]
     private static extern int clGetDeviceInfo(IntPtr device, uint name, UIntPtr size, IntPtr value, ref UIntPtr sizeRet);
@@ -666,13 +835,16 @@ public static OpenClInfo? OpenCl()
         bool VpRtWithoutGs, int SharedResourceTier, bool MarkerSupport,
         bool MinPrecision16, bool AllStagesMinPrecision16);
 
-    private static D3D11Features? _d3d11Features;
-    private static bool _d3d11FeaturesTried;
+    private static readonly Dictionary<int, D3D11Features?> _d3d11Features = [];
 
-    public static D3D11Features? D3D11()
+    public static D3D11Features? D3D11(int adapterIndex = 0)
     {
-        if (_d3d11FeaturesTried) return _d3d11Features;
-        _d3d11FeaturesTried = true;
+        lock (_d3d11Features)
+        {
+            if (_d3d11Features.TryGetValue(adapterIndex, out var cached)) return cached;
+        }
+        D3D11Features? result = null;
+        IntPtr adapterPtr = AdapterPointer(adapterIndex);
         IntPtr device = IntPtr.Zero;
         try
         {
@@ -681,8 +853,8 @@ public static OpenClInfo? OpenCl()
             uint level;
             try
             {
-                var hr = D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 0x20, handle.AddrOfPinnedObject(), (uint)levels.Length, 7,
-                    out device, out level, out var context);
+                var hr = D3D11CreateDevice(adapterPtr, adapterPtr == IntPtr.Zero ? 1u : 0u, IntPtr.Zero, 0x20,
+                    handle.AddrOfPinnedObject(), (uint)levels.Length, 7, out device, out level, out var context);
                 if (context != IntPtr.Zero) Marshal.Release(context);
                 if (hr != 0 || device == IntPtr.Zero) return null;
             }
@@ -776,7 +948,7 @@ public static OpenClInfo? OpenCl()
             var vpRt = Query(15, 4, out var options3) && BitConverter.ToInt32(options3, 0) != 0;
             var sharedTier = Query(19, 4, out var options5) ? BitConverter.ToInt32(options5, 0) : 0;
 
-            _d3d11Features = new D3D11Features(concurrentCreates, commandLists, doublePrecision,
+            result = new D3D11Features(concurrentCreates, commandLists, doublePrecision,
                 level == 0xB100, tileBased, options,
                 minMax, clearDepth, mapBuffers, TiledTier: Math.Max(tiledTier, tiledTier2),
                 psStencil, typedUav, rovs, conservative, mapTextures, swizzle, unified,
@@ -784,13 +956,15 @@ public static OpenClInfo? OpenCl()
         }
         catch
         {
-            _d3d11Features = null;
+            result = null;
         }
         finally
         {
             if (device != IntPtr.Zero) Marshal.Release(device);
+            if (adapterPtr != IntPtr.Zero) Marshal.Release(adapterPtr);
         }
-        return _d3d11Features;
+        lock (_d3d11Features) _d3d11Features[adapterIndex] = result;
+        return result;
     }
 
     /// <summary>GPU-Z「DirectX 12」页用到的能力：架构、着色器模型、GPU VA、光追/VRS/Mesh、着色器缓存。</summary>
@@ -808,20 +982,23 @@ public static OpenClInfo? OpenCl()
         bool Msaa64Kb, int SharedResourceCompatTier, bool Native16Bit,
         bool SrvOnlyTier3, int RenderPassesTier, bool BackgroundProcessing, int SamplerFeedbackTier);
 
-    private static D3D12Features? _d3d12Features;
-    private static bool _d3d12FeaturesTried;
+    private static readonly Dictionary<int, D3D12Features?> _d3d12Features = [];
 
-    public static D3D12Features? D3D12()
+    public static D3D12Features? D3D12(int adapterIndex = 0)
     {
-        if (_d3d12FeaturesTried) return _d3d12Features;
-        _d3d12FeaturesTried = true;
+        lock (_d3d12Features)
+        {
+            if (_d3d12Features.TryGetValue(adapterIndex, out var cached)) return cached;
+        }
+        D3D12Features? result = null;
+        IntPtr adapterPtr = AdapterPointer(adapterIndex);
         IntPtr device = IntPtr.Zero;
         try
         {
             var iid = new Guid("189819f1-1db6-4b57-be54-1821339b85f7");
             foreach (var level in new uint[] { 0xC100, 0xC000 })
             {
-                var create = D3D12CreateDevice(IntPtr.Zero, level, ref iid, out device);
+                var create = D3D12CreateDevice(adapterPtr, level, ref iid, out device);
                 if (create == 0 && device != IntPtr.Zero) break;
                 device = IntPtr.Zero;
             }
@@ -951,7 +1128,7 @@ public static OpenClInfo? OpenCl()
             var background = options6.Length > 0 && BitConverter.ToInt32(options6, 16) != 0;
             var samplerFeedback = options7.Length >= 8 ? BitConverter.ToInt32(options7, 4) : -1;
 
-            _d3d12Features = new D3D12Features(tileBased, uma, ccUma, isolatedMmu, maxVaResource, maxVaProcess,
+            result = new D3D12Features(tileBased, uma, ccUma, isolatedMmu, maxVaResource, maxVaProcess,
                 shaderModel, raytracing, vrs, additionalRates, perPrimitive, vrsTile, meshTier,
                 cacheInMemory, cacheOnDisk, has1, has2,
                 doublePrecision, logicOp, minPrecision, tiledResources, bindingTier, psStencil, typedUav, rovs,
@@ -962,13 +1139,15 @@ public static OpenClInfo? OpenCl()
         }
         catch
         {
-            _d3d12Features = null;
+            result = null;
         }
         finally
         {
             if (device != IntPtr.Zero) Marshal.Release(device);
+            if (adapterPtr != IntPtr.Zero) Marshal.Release(adapterPtr);
         }
-        return _d3d12Features;
+        lock (_d3d12Features) _d3d12Features[adapterIndex] = result;
+        return result;
     }
 
     private static string ShaderModelName(uint value) => value switch
