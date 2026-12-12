@@ -146,7 +146,8 @@
         "CompatLayers": "Compatibility layers",
         "OpenWith": "Open-with leftovers",
         "ServiceDll": "Invalid service/driver DLL",
-        "InstallerFolders": "Leftover install folders"
+        "InstallerFolders": "Leftover install folders",
+        "TrayIcons": "Tray icon records"
       },
       "CleanHint": "Scans invalid entries across the built-in WRC-style categories. No backup or restore point by default; user scope defaults to all users.",
       "TabClean": "Registry cleanup",
@@ -192,7 +193,8 @@
         "CompatLayers": "Removes AppCompatFlags\\Layers entries that point to programs that no longer exist.",
         "OpenWith": "Removes FileExts\\OpenWithProgids values whose ProgID is no longer registered.",
         "ServiceDll": "Checks whether Parameters\\ServiceDll and the Extension DLL list of each service or driver still exist.",
-        "InstallerFolders": "Checks whether folders registered by Windows Installer (Installer\\Folders) still exist."
+        "InstallerFolders": "Checks whether folders registered by Windows Installer (Installer\\Folders) still exist.",
+        "TrayIcons": "Detect stale or duplicated tray icon registrations under HKCU\\Control Panel\\NotifyIconSettings."
       },
       "Settings": {
         "Title": "Registry cleanup settings",
@@ -223,6 +225,10 @@
         "Working": "Optimizing hives…",
         "Done": "Optimized {0}, failed {1}, about {2} saved.",
         "Reboot": "Restart Windows to finish optimization."
+      },
+      "Tray": {
+        "Stale": "Program referenced by tray icon no longer exists",
+        "Duplicate": "Duplicate tray icon record ({0} entries for the same program)"
       }
     },
     "Drivers": {
@@ -559,7 +565,14 @@
       "BackupImport": "Install from backup",
       "BackupExported": "Exported {0} app(s).",
       "BackupImported": "Installed {0} / {1} app(s).",
-      "BackupNoApps": "The backup file contains no apps."
+      "BackupNoApps": "The backup file contains no apps.",
+      "ResidueKindFolder": "Folder",
+      "ResidueKindRegistry": "Registry key",
+      "ResidueKindValue": "Registry value",
+      "ResidueKindFile": "File",
+      "PackageId": "Package ID",
+      "SourceColumn": "Source",
+      "ResidueKindTray": "Tray icon record"
     },
     "Features": {
       "Title": "Windows Features",

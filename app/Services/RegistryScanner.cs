@@ -33,6 +33,7 @@ public static class RegistryScanner
         new("ContextMenu", "L.Registry.Cat.ContextMenu", "L.Registry.CatDesc.ContextMenu"),
         new("ServiceDll", "L.Registry.Cat.ServiceDll", "L.Registry.CatDesc.ServiceDll"),
         new("InstallerFolders", "L.Registry.Cat.InstallerFolders", "L.Registry.CatDesc.InstallerFolders"),
+        new("TrayIcons", "L.Registry.Cat.TrayIcons", "L.Registry.CatDesc.TrayIcons"),
     ];
 
     public static async Task<List<RegistryIssue>> ScanAsync(
@@ -118,6 +119,7 @@ public static class RegistryScanner
                     case "ContextMenu": ScanContextMenu(context); break;
                     case "ServiceDll": ScanServiceDll(context); break;
                     case "InstallerFolders": ScanInstallerFolders(context); break;
+                case "TrayIcons": ScanTrayIcons(context); break;
                 }
             }
             catch (OperationCanceledException) { throw; }
@@ -763,6 +765,71 @@ public static class RegistryScanner
                     directory, "安装目录已不存在: " + directory, !removable, removable);
             }
         }
+    }
+
+    /// <summary>托盘/任务栏图标记录（HKCU\Control Panel\NotifyIconSettings）：同一程序出现多条即重复，指向的程序不存在即失效。</summary>
+    private static void ScanTrayIcons(ScanContext c)
+    {
+        const string relative = "Control Panel\\NotifyIconSettings";
+        foreach (var user in Users(c))
+        {
+            var path = Join(user.BasePath, relative);
+            using var root = Open(user.Hive, path);
+            if (root is null) continue;
+
+            var entries = new List<(string SubKey, string Target, bool Exists)>();
+            foreach (var sub in root.GetSubKeyNames())
+            {
+                c.Token.ThrowIfCancellationRequested();
+                using var key = root.OpenSubKey(sub);
+                if (key?.GetValue("ExecutablePath") is not string raw || raw.Length == 0) continue;
+                var target = ExpandKnownFolderPath(raw);
+                var exists = false;
+                try { exists = File.Exists(target); } catch { }
+                entries.Add((sub, target, exists));
+            }
+
+            // 指向已消失程序的记录：直接算失效。
+            foreach (var entry in entries.Where(item => !item.Exists))
+            {
+                c.AddKey("TrayIcons", user.Hive, user.Label, Join(path, entry.SubKey),
+                    Loc.Get("L.Registry.Tray.Stale") + ": " + entry.Target, true, false);
+            }
+
+            // 同一目标多条：保留字典序最小的一条（等价于“最新可用项”的稳定近似），其余算重复。
+            foreach (var group in entries.Where(item => item.Exists).GroupBy(item => item.Target, StringComparer.OrdinalIgnoreCase))
+            {
+                var ordered = group.OrderBy(item => item.SubKey, StringComparer.Ordinal).ToList();
+                if (ordered.Count <= 1) continue;
+                var keep = ordered[0];
+                foreach (var duplicate in ordered.Skip(1))
+                {
+                    c.AddKey("TrayIcons", user.Hive, user.Label, Join(path, duplicate.SubKey),
+                        string.Format(Loc.Get("L.Registry.Tray.Duplicate"), group.Count()), true, false);
+                }
+            }
+        }
+    }
+
+    /// <summary>NotifyIconSettings 的路径可能写成 {已知文件夹 GUID}\子路径，转成绝对路径后再判存在性/分组。</summary>
+    private static string ExpandKnownFolderPath(string raw)
+    {
+        var text = raw.Trim();
+        if (!text.StartsWith('{')) return text;
+        var end = text.IndexOf('}');
+        if (end <= 0) return text;
+        var rest = text[(end + 1)..].TrimStart('\\');
+        var folder = text[1..end].ToUpperInvariant() switch
+        {
+            "1AC14E77-02E7-4E5D-B744-2EB1AE5198B7" => Environment.GetFolderPath(Environment.SpecialFolder.System),
+            "6D809377-6AF0-444B-8957-A3773F02200E" => Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            "7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E" => Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            "F1B32785-6FBA-4FCF-9D55-7B8E7F157091" => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "3EB685DB-65F9-4CF6-A03A-E3EF65729F3D" => Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "5E6C858F-0E22-4760-9AFE-EA3317B67173" => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            _ => null,
+        };
+        return folder is null ? text : Path.Combine(folder, rest);
     }
 
     private static void ScanMuiCache(ScanContext c)

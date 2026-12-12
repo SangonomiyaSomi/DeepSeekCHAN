@@ -146,7 +146,8 @@
         "CompatLayers": "兼容性层设置",
         "OpenWith": "打开方式残留",
         "ServiceDll": "服务/驱动 DLL 失效",
-        "InstallerFolders": "安装目录残留"
+        "InstallerFolders": "安装目录残留",
+        "TrayIcons": "托盘图标记录"
       },
       "CleanHint": "按 WRC 规则的内置类别扫描失效项。默认不备份、不创建还原点，可在“设置”中更改；用户范围默认所有用户。",
       "TabClean": "注册表清理",
@@ -192,7 +193,8 @@
         "CompatLayers": "清理 AppCompatFlags\\Layers 中指向已不存在程序的兼容性设置。",
         "OpenWith": "清理 FileExts\\OpenWithProgids 里指向已卸载程序的 ProgID 项。",
         "ServiceDll": "检查系统服务与驱动的 Parameters\\ServiceDll 以及 Extension 扩展 DLL 是否仍然存在。",
-        "InstallerFolders": "检查 Windows Installer 登记的安装目录（Installer\\Folders）是否已被删除。"
+        "InstallerFolders": "检查 Windows Installer 登记的安装目录（Installer\\Folders）是否已被删除。",
+        "TrayIcons": "检查 HKCU\\Control Panel\\NotifyIconSettings 中失效或重复的托盘图标注册项。"
       },
       "Settings": {
         "Title": "注册表清理设置",
@@ -223,6 +225,10 @@
         "Working": "正在优化配置单元…",
         "Done": "已优化 {0} 个，失败 {1} 个，节省约 {2}。",
         "Reboot": "请重启 Windows 以完成优化。"
+      },
+      "Tray": {
+        "Stale": "托盘图标指向的程序不存在",
+        "Duplicate": "重复的托盘图标记录（同一程序共 {0} 条）"
       }
     },
     "Drivers": {
@@ -559,7 +565,14 @@
       "BackupImport": "从备份安装",
       "BackupExported": "已导出 {0} 个应用。",
       "BackupImported": "已安装 {0} / {1} 个应用。",
-      "BackupNoApps": "备份文件中没有应用。"
+      "BackupNoApps": "备份文件中没有应用。",
+      "ResidueKindFolder": "文件夹",
+      "ResidueKindRegistry": "注册表键",
+      "ResidueKindValue": "注册表值",
+      "ResidueKindFile": "文件",
+      "PackageId": "软件包 ID",
+      "SourceColumn": "来源",
+      "ResidueKindTray": "托盘图标记录"
     },
     "Features": {
       "Title": "Windows 功能管理",
