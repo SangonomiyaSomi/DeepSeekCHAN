@@ -689,17 +689,20 @@ public static class GpuInfoProvider
             case "AdvDxva":
             {
                 var decoders = GraphicsCaps.VideoDecoders(dxgiIndex);
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.DxvaState", decoders.Count > 0 ? "是" : "否"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.DxvaState",
+                    Loc.Get(decoders.Count > 0 ? "L.Common.Yes" : "L.Common.No")));
                 foreach (var decoder in decoders)
                 {
-                    // 表格由页面按列渲染：名称、UUID、受支持、480p/720p/1080p/4K/8K。
-                    // 用 1/0 传到界面，由页面按当前语言渲染「是/否」并给「否」标红。
+                    // GraphicsCaps 返回的 Guid 字段是「名称 + \t + GUID」，这里拆成两列。
+                    var parts = decoder.Guid.Split('\t');
+                    var decoderName = parts.Length > 0 ? parts[0] : "Unknown";
+                    var decoderUuid = parts.Length > 1 ? parts[1] : decoder.Guid;
                     var if_ = decoder.Supported ? "1" : "0";
                     items.Add(new HardwareItem(group, "L.Hardware.Adv.DecoderRow",
                         string.Join("\t", new[]
                         {
-                            DecoderName(decoder.Guid),
-                            decoder.Guid.ToLowerInvariant(),
+                            decoderName,
+                            decoderUuid,
                             if_,
                             decoder.Resolutions.Count > 0 && decoder.Resolutions[0] ? "1" : "0",
                             decoder.Resolutions.Count > 1 && decoder.Resolutions[1] ? "1" : "0",
@@ -856,9 +859,9 @@ public static class GpuInfoProvider
                 // D3D10 设备在混合显卡上常常建不出来；用该适配器的 D3D11 特性级别反推（10.1 即可报告 10.1）。
                 var level10 = GraphicsCaps.D3D11Level(dxgiIndex);
                 var supports10 = level10 is "10.0" or "10.1" or "11.0" or "11.1";
-                var feature10 = supports10 ? (level10 is "10.1" or "11.0" or "11.1" ? "10.1" : "10.0") : "不支持";
+                var feature10 = supports10 ? (level10 is "10.1" or "11.0" or "11.1" ? "10.1" : "10.0") : Loc.Get("L.Common.No");
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.Supported", Loc.Get(supports10 ? "L.Common.Yes" : "L.Common.No")));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.FeatureLevel", feature10 == "不支持" ? Loc.Get("L.Common.No") : feature10));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.FeatureLevel", feature10));
                 break;
             }
 
@@ -868,7 +871,7 @@ public static class GpuInfoProvider
                 var level11 = GraphicsCaps.D3D11Level(dxgiIndex);
                 var f11 = GraphicsCaps.D3D11(dxgiIndex);
                 items.Add(new HardwareItem(group, "H:L.Hardware.Dx11.SecGeneral", string.Empty));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.FeatureLevel", level11 ?? "不支持"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.FeatureLevel", level11 ?? Loc.Get("L.Common.No")));
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.DriverConcurrentCreates", YesNo(f11?.ConcurrentCreates)));
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.DriverCommandLists", YesNo(f11?.CommandLists)));
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.DoublePrecision", YesNo(f11?.DoublePrecision)));
@@ -888,8 +891,8 @@ public static class GpuInfoProvider
                     items.Add(new HardwareItem(group, "L.Hardware.Adv." + optionKeys[index], YesNo(f11 is null ? null : value)));
                 }
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.TileBased", YesNo(f11?.TileBased)));
-                items.Add(new HardwareItem(group, "L.Hardware.Dx11.ShaderMinPrecision", f11 is null ? "—" : f11.MinPrecision16 ? "16-Bit" : "不支持"));
-                items.Add(new HardwareItem(group, "L.Hardware.Dx11.AllStagesMinPrecision", f11 is null ? "—" : f11.AllStagesMinPrecision16 ? "16-Bit" : "不支持"));
+                items.Add(new HardwareItem(group, "L.Hardware.Dx11.ShaderMinPrecision", f11 is null ? "—" : f11.MinPrecision16 ? "16-Bit" : Loc.Get("L.Common.No")));
+                items.Add(new HardwareItem(group, "L.Hardware.Dx11.AllStagesMinPrecision", f11 is null ? "—" : f11.AllStagesMinPrecision16 ? "16-Bit" : Loc.Get("L.Common.No")));
 
                 items.Add(new HardwareItem(group, "H:L.Hardware.Dx11.Sec112", string.Empty));
                 var has112 = f11 is not null && (f11.TiledTier > 0 || f11.MinMaxFiltering || f11.MapOnDefaultBuffers);
@@ -928,7 +931,7 @@ public static class GpuInfoProvider
                 var level12 = GraphicsCaps.D3D12Level();
                 var f12 = GraphicsCaps.D3D12(dxgiIndex);
                 items.Add(new HardwareItem(group, "H:L.Hardware.Dx12.SecGeneral", string.Empty));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.FeatureLevel", level12 ?? "不支持"));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.FeatureLevel", level12 ?? Loc.Get("L.Common.No")));
 
                 items.Add(new HardwareItem(group, "H:L.Hardware.Dx12.SecArchitecture", string.Empty));
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.ShaderModel", f12?.ShaderModel ?? "—"));
@@ -1042,14 +1045,56 @@ public static class GpuInfoProvider
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.VkSparseAligned", YesNo(vulkanDevice.SparseResidencyAlignedMip)));
                 items.Add(new HardwareItem(group, "L.Hardware.Adv.VkSparseStrict", YesNo(vulkanDevice.SparseResidencyNonResidentStrict)));
                 items.Add(new HardwareItem(group, "H:L.Hardware.Adv.VkSectionMemory", string.Empty));
-                var heap = 0;
-                foreach (var entry in vulkanDevice.Heaps)
+                var memoryIndex = 0;
+                foreach (var entry in vulkanDevice.MemoryTypes)
                 {
                     var flags = new List<string>();
-                    if (entry.DeviceLocal) flags.Add("Device-Local");
-                    if (entry.HostVisible) flags.Add("Host-Visible");
+                    if ((entry.Flags & 0x1) != 0) flags.Add("Device-Local");
+                    if ((entry.Flags & 0x2) != 0) flags.Add("Host-Visible");
+                    if ((entry.Flags & 0x4) != 0) flags.Add("Host-Coherent");
+                    if ((entry.Flags & 0x8) != 0) flags.Add("Host-Cached");
+                    if ((entry.Flags & 0x10) != 0) flags.Add("Lazily-Allocated");
+                    if ((entry.Flags & 0x20) != 0) flags.Add("Protected");
                     items.Add(new HardwareItem(group, "L.Hardware.Adv.VkHeap",
-                        "Memory " + (++heap).ToString() + "\t" + (entry.Size / 1024 / 1024).ToString() + " MB\t" + (flags.Count == 0 ? "—" : string.Join(", ", flags))));
+                        "Memory " + (++memoryIndex) + "\t" + (entry.Size / 1024 / 1024) + " MB\t" + (flags.Count == 0 ? "—" : string.Join(", ", flags))));
+                }
+
+                items.Add(new HardwareItem(group, "H:L.Hardware.Adv.VkSectionQueues", string.Empty));
+                var family = 0;
+                foreach (var queue in vulkanDevice.Queues)
+                {
+                    var capabilities = new List<string>();
+                    if ((queue.Flags & 0x1) != 0) capabilities.Add("Graphics");
+                    if ((queue.Flags & 0x2) != 0) capabilities.Add("Compute");
+                    if ((queue.Flags & 0x4) != 0) capabilities.Add("Transfer");
+                    if ((queue.Flags & 0x8) != 0) capabilities.Add("Sparse Resources");
+                    if ((queue.Flags & 0x10) != 0) capabilities.Add("Protected");
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.VkQueueFamily",
+                        "Family " + (++family) + " Capabilities\t" + (capabilities.Count == 0 ? "—" : string.Join(", ", capabilities))));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.VkQueueFamily", "Family " + family + " Queue Count\t" + queue.QueueCount));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.VkQueueFamily", "Family " + family + " Timestamp Bits\t" + queue.TimestampBits));
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.VkQueueFamily",
+                        "Family " + family + " Image Transfer Granularity\t" + queue.GranularityW + " x " + queue.GranularityH + " x " + queue.GranularityD));
+                }
+
+                items.Add(new HardwareItem(group, "H:L.Hardware.Adv.VkSectionFeatures", string.Empty));
+                foreach (var feature in vulkanDevice.Features)
+                {
+                    items.Add(new HardwareItem(group, "H:L.Hardware.Adv.VkFeature:" + feature.Name, YesNo(feature.Value)));
+                }
+
+                items.Add(new HardwareItem(group, "H:L.Hardware.Adv.VkSectionInstanceExtensions", string.Empty));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.VkCount", vulkanDevice.InstanceExtensions.Count.ToString()));
+                foreach (var extension in vulkanDevice.InstanceExtensions)
+                {
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.VkExtension", extension.Name + "\t" + extension.Version));
+                }
+
+                items.Add(new HardwareItem(group, "H:L.Hardware.Adv.VkSectionDeviceExtensions", string.Empty));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.VkCount", vulkanDevice.DeviceExtensions.Count.ToString()));
+                foreach (var extension in vulkanDevice.DeviceExtensions)
+                {
+                    items.Add(new HardwareItem(group, "L.Hardware.Adv.VkExtension", extension.Name + "\t" + extension.Version));
                 }
                 break;
             }
@@ -1225,14 +1270,14 @@ public static class GpuInfoProvider
     private static string DchDriver(int adapterIndex)
     {
         using var key = GpuClassKey(adapterIndex);
-        return key?.GetValue("DCHUVen") is not null ? "是" : "否";
+        return Loc.Get(key?.GetValue("DCHUVen") is not null ? "L.Common.Yes" : "L.Common.No");
     }
 
     private static string Ulps(int adapterIndex)
     {
         using var key = GpuClassKey(adapterIndex);
-        if (key?.GetValue("EnableUlps") is int value) return value == 0 ? "已禁用" : "已启用";
-        return "不支持";
+        if (key?.GetValue("EnableUlps") is int value) return Loc.Get(value == 0 ? "L.Hardware.Adv.UlpsDisabled" : "L.Hardware.Adv.UlpsEnabled");
+        return Loc.Get("L.Hardware.Adv.UlpsUnsupported");
     }
 
     private static string CsmState() => FirmwareType() == "UEFI" ? "已禁用" : "已启用";
@@ -1545,7 +1590,7 @@ public static class GpuInfoProvider
     {
         if (tier is null) return "—";
         var value = tier.Value;
-        if (value <= 0) return "不支持";
+        if (value <= 0) return Loc.Get("L.Common.No");
         if (value >= 10) return "Tier 1." + (value - 10);
         return "Tier " + value;
     }
@@ -1554,7 +1599,7 @@ public static class GpuInfoProvider
     private static string TierOf(int? tier)
     {
         if (tier is null || tier.Value < 0) return "—";
-        return tier.Value == 0 ? "不支持" : "Tier " + tier.Value;
+        return tier.Value == 0 ? Loc.Get("L.Common.No") : "Tier " + tier.Value;
     }
 
     private static readonly Dictionary<int, string> SensorLabels = new()
