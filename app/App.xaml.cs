@@ -49,6 +49,51 @@ public partial class App : Application
             return;
         }
 
+        // 诊断入口：DeepSeekCHAN.exe --residue-probe <输出文件> <名称> <安装目录> [可执行文件]，列出发现到的卸载残留。
+        if (commandLine.Length >= 5 && commandLine[1] == "--residue-probe")
+        {
+            try
+            {
+                var items = DeepSeekCHAN.Services.Apps.ResidualScanner.ProbeForTest(
+                    commandLine[3], string.Empty, commandLine[4], commandLine.Length >= 6 ? commandLine[5] : null);
+                var sb = new System.Text.StringBuilder();
+                foreach (var item in items)
+                {
+                    sb.AppendLine(item.Kind + " | " + item.DisplayPath);
+                }
+                sb.AppendLine("count=" + items.Count);
+                System.IO.File.WriteAllText(commandLine[2], sb.ToString());
+            }
+            catch (Exception ex)
+            {
+                System.IO.File.WriteAllText(commandLine[2], "ERROR: " + ex);
+            }
+            Environment.Exit(0);
+            return;
+        }
+
+        // 诊断入口：DeepSeekCHAN.exe --registry-probe <输出文件> <分类键>，只跑一个注册表清理分类并输出结果。
+        if (commandLine.Length >= 4 && commandLine[1] == "--registry-probe")
+        {
+            try
+            {
+                // 在线程池上跑，避免在 UI 线程上同步等待导致死锁（扫描内部有 await）。
+                var issues = System.Threading.Tasks.Task
+                    .Run(() => DeepSeekCHAN.Services.RegistryScanner
+                        .ScanAsync(new[] { commandLine[3] }, new DeepSeekCHAN.Services.RegistrySettings { UserScope = "AllUsers" }))
+                    .GetAwaiter().GetResult();
+                var text = string.Join(Environment.NewLine, issues.Select(issue => issue.Target + " | " + issue.Detail))
+                           + Environment.NewLine + "count=" + issues.Count;
+                System.IO.File.WriteAllText(commandLine[2], text, System.Text.Encoding.UTF8);
+            }
+            catch (Exception ex)
+            {
+                System.IO.File.WriteAllText(commandLine[2], "ERROR: " + ex);
+            }
+            Environment.Exit(0);
+            return;
+        }
+
         // 诊断入口：DeepSeekCHAN.exe --gpu-probe <输出文件>，Dump 显卡枚举与各分节条目后退出。
         if (commandLine.Length >= 3 && commandLine[1] == "--gpu-probe")
         {

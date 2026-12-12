@@ -14,7 +14,7 @@
         <ListView x:Name="ResidueList" Grid.Row="1" MaxHeight="380" SelectionMode="None">
             <ListView.ItemTemplate>
                 <DataTemplate>
-                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Content="{Binding DisplayPath}" HorizontalAlignment="Stretch"/>
+                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Content="{Binding Label}" HorizontalAlignment="Stretch"/>
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>

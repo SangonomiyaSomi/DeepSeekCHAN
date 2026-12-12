@@ -257,13 +257,20 @@ public sealed partial class AppsWorkspace : UserControl
 
     private void ApplyPaneVisibility()
     {
-        var showFilter = FilterToggle.IsChecked == true;
+        // 窄窗口时优先保住列表：先收起详情，再收起筛选，和 UniGetUI 的行为一致。
+        var width = ActualWidth > 0 ? ActualWidth : 1200;
+        // 详情面板分三档：宽屏 300，中等 240，窄屏才隐藏。
+        var showDetails = DetailsToggle.IsChecked == true && width >= 880;
+        var detailsWidth = width >= 1180 ? 300 : 240;
+        var showFilter = FilterToggle.IsChecked == true && width >= 760;
+
         FilterColumn.Width = showFilter ? new GridLength(200) : new GridLength(0);
         FilterPane.Visibility = showFilter ? Visibility.Visible : Visibility.Collapsed;
-        var showDetails = DetailsToggle.IsChecked == true;
-        DetailsColumn.Width = showDetails ? new GridLength(300) : new GridLength(0);
+        DetailsColumn.Width = showDetails ? new GridLength(detailsWidth) : new GridLength(0);
         DetailsPane.Visibility = showDetails ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    private void Root_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyPaneVisibility();
 
     private void Settings_Changed(object? sender, EventArgs e)
     {
@@ -595,7 +602,9 @@ public sealed partial class AppsWorkspace : UserControl
         }
         foreach (var item in residue)
         {
-            item.IsSelected = item.Kind == ResidueKind.Folder
+            // 文件夹与快捷方式算“文件类”残留，注册表键/值算“注册表类”。
+            var isFile = item.Kind == ResidueKind.Folder || item.Kind == ResidueKind.File;
+            item.IsSelected = isFile
                 ? AppsSettings.Current.SelectFileResidue
                 : AppsSettings.Current.SelectRegistryResidue;
         }
@@ -628,21 +637,51 @@ public sealed partial class AppsWorkspace : UserControl
         if (_busy || items.Count == 0) return;
         if (!await ConfirmAsync(string.Format(Loc.Get("L.Apps.ConfirmForceDelete"), items.Count), Loc.Get("L.Apps.ForceDelete")))
             return;
-        var snapshots = AppsSettings.Current.ScanResidue
-            ? items.Select(app => (App: app, Snapshot: ResidualScanner.Capture(app))).ToList()
-            : new List<(AppItem App, ResidueSnapshot Snapshot)>();
+        // 强制删除：先把与程序关联的文件/注册表项全部扫出来，列在一个对话框里确认，再一次删干净。
+        var snapshots = items.Select(app => (App: app, Snapshot: ResidualScanner.Capture(app))).ToList();
+        var residue = new List<ResidueItem>();
+        foreach (var (_, snapshot) in snapshots) residue.AddRange(ResidualScanner.Scan(snapshot));
+        foreach (var item in residue) item.IsSelected = true;
+
+        var selected = new List<ResidueItem>();
+        if (residue.Count > 0)
+        {
+            var dialog = new ResidueDialog(string.Join("、", items.Select(entry => entry.Name)), residue)
+            {
+                XamlRoot = XamlRoot,
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            selected = dialog.Selected.ToList();
+        }
+
         SetBusy(true);
         var success = 0;
         try
         {
+            var removed = 0;
+            foreach (var residueItem in selected)
+            {
+                try
+                {
+                    ResidualScanner.Delete(residueItem);
+                    removed++;
+                }
+                catch (Exception ex)
+                {
+                    StatusText.Text = ex.Message;
+                }
+            }
+
             foreach (var item in items)
             {
                 var result = await AppsEngine.ForceDeleteAsync(item);
                 if (result.Success) success++;
                 else StatusText.Text = result.Output;
             }
-            await ShowResiduesAsync(snapshots);
-            StatusText.Text = string.Format(Loc.Get("L.Apps.RemovedCount"), success, items.Count);
+
+            StatusText.Text = residue.Count > 0
+                ? string.Format(Loc.Get("L.Apps.ResidueDeleted") + "  ·  " + Loc.Get("L.Apps.RemovedCount"), removed, success, items.Count)
+                : string.Format(Loc.Get("L.Apps.RemovedCount"), success, items.Count);
         }
         catch (Exception ex)
         {
