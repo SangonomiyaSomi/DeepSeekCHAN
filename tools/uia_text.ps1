@@ -5,4 +5,4 @@ $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowH
 $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Text)
 $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,$cond)
 $names = foreach($e in $all){ $e.Current.Name }
-$names | Where-Object { $_ -match 'Memory|MB|Device-Local|Host' } | Select-Object -First 40
+$names | Select-Object -First 60

@@ -857,8 +857,8 @@ public static class GpuInfoProvider
                 var level10 = GraphicsCaps.D3D11Level(dxgiIndex);
                 var supports10 = level10 is "10.0" or "10.1" or "11.0" or "11.1";
                 var feature10 = supports10 ? (level10 is "10.1" or "11.0" or "11.1" ? "10.1" : "10.0") : "不支持";
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.Supported", supports10 ? "是" : "否"));
-                items.Add(new HardwareItem(group, "L.Hardware.Adv.FeatureLevel", feature10));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.Supported", Loc.Get(supports10 ? "L.Common.Yes" : "L.Common.No")));
+                items.Add(new HardwareItem(group, "L.Hardware.Adv.FeatureLevel", feature10 == "不支持" ? Loc.Get("L.Common.No") : feature10));
                 break;
             }
 
@@ -1273,7 +1273,7 @@ public static class GpuInfoProvider
             // GPU-Z 在 WDDM 页把 NVIDIA VBIOS 显示成「Version + 十六进制串」。
             bios = "Version" + vbios.ToLowerInvariant();
         }
-        var dac = isNvidia ? "Integrated RAMDAC" : "内部 DAC（400MHz）";
+        var dac = isNvidia ? "Integrated RAMDAC" : Loc.Get("L.Hardware.Adv.InternalDac");
         var chip = isNvidia ? adapter?.Name ?? "—" : Codename(bios);
         return new GraphicsCaps.WddmInfo(WddmVersion(), umd,
             adapter?.DedicatedVideo ?? 0, adapter?.DedicatedSystem ?? 0, adapter?.SharedSystem ?? 0,
