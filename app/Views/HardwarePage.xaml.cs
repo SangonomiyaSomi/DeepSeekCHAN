@@ -798,14 +798,20 @@ public sealed partial class HardwarePage : Page
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             for (var column = 0; column < cells.Length && column < 8; column++)
             {
+                // 第 2 列起是布尔值：1/0 渲染成本地化的「是/否」，「否」标红（与 CDI 的处理一致）。
+                var isBoolean = column >= 2;
+                var isFalse = isBoolean && cells[column] == "0";
                 var text = new TextBlock
                 {
-                    Text = cells[column],
+                    Text = isBoolean ? Loc.Get(isFalse ? "L.Common.No" : "L.Common.Yes") : cells[column],
                     TextWrapping = TextWrapping.NoWrap,
                     VerticalAlignment = VerticalAlignment.Center,
                     LineHeight = 20,
                     LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
                     Margin = new Thickness(0, 0, 16, 2),
+                    Foreground = isFalse
+                        ? new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 236, 72, 72))
+                        : null,
                 };
                 Grid.SetRow(text, rowIndex);
                 Grid.SetColumn(text, column);
