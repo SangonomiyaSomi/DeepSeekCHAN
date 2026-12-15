@@ -27,6 +27,7 @@ public static class CustomActions
         "NCVSPackageCacheCleanup",
         "NCWinEventLogOnlineCleanup",
         "NCInstallerFolderCleanup",
+        "NCOtherLogsCleanup",
     };
 
     public static bool IsSupported(string? procName) =>
@@ -59,6 +60,7 @@ public static class CustomActions
                 "ncsrpointonlinecleanup" => ProbeRestorePoints(cancellationToken),
                 "ncpackagecachefoldercleanup" => ProbeDirectory(CommonAppData("Package Cache")),
                 "ncvspackagecachecleanup" => ProbeDirectory(CommonAppData("Microsoft", "VisualStudio", "Packages")),
+                "ncotherlogscleanup" => ProbeOtherLogs(cancellationToken),
                 _ => new CustomProbeResult(false, false, false, 0, 0, "暂未实现"),
             };
         }
@@ -86,6 +88,7 @@ public static class CustomActions
                 "ncsrpointonlinecleanup" => await CleanRestorePoints(log, cancellationToken),
                 "ncpackagecachefoldercleanup" => DeleteDirectory(CommonAppData("Package Cache"), log),
                 "ncvspackagecachecleanup" => DeleteDirectory(CommonAppData("Microsoft", "VisualStudio", "Packages"), log),
+                "ncotherlogscleanup" => CleanOtherLogs(log, cancellationToken),
                 _ => -1,
             };
         }
@@ -594,6 +597,210 @@ Write-Output ('removed='+$removed)
         {
             log?.Report(path + ": " + ex.Message);
             return 1;
+        }
+    }
+
+    private static CustomProbeResult ProbeOtherLogs(CancellationToken cancellationToken)
+    {
+        long bytes = 0;
+        var items = 0;
+        WalkOtherLogs((_, _, size, count) =>
+        {
+            bytes += size;
+            items += count;
+        }, cancellationToken);
+        return new CustomProbeResult(true, items > 0, false, bytes, items);
+    }
+
+    private static int CleanOtherLogs(IProgress<string>? log, CancellationToken cancellationToken)
+    {
+        var errors = 0;
+        long bytes = 0;
+        var items = 0;
+        WalkOtherLogs((path, isDirectory, size, count) =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                if (isDirectory) Directory.Delete(path, true);
+                else File.Delete(path);
+                bytes += size;
+                items += count;
+                log?.Report(Loc.Get("L.Cleanup.OtherLogsDeleted") + " " + path);
+            }
+            catch (Exception ex)
+            {
+                errors++;
+                log?.Report(path + ": " + ex.Message);
+            }
+        }, cancellationToken);
+        log?.Report(string.Format(Loc.Get("L.Cleanup.OtherLogsSummary"), items, bytes));
+        return errors == 0 ? 0 : 1;
+    }
+
+    /// <summary>
+    /// 遍历系统盘，找出未被其他日志条目覆盖的 .log 文件，以及名为 log/logs 的文件夹（整目录作为目标）。
+    /// 跳过重解析点、受保护目录和上述日志条目已覆盖的路径。
+    /// </summary>
+    private static void WalkOtherLogs(Action<string, bool, long, int> onTarget, CancellationToken cancellationToken)
+    {
+        var root = Path.GetPathRoot(WindowsDirectory()) ?? "C:\\";
+        if (!root.EndsWith('\\')) root += "\\";
+        var windows = WindowsDirectory().TrimEnd('\\');
+        var programData = CommonAppData().TrimEnd('\\');
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles).TrimEnd('\\');
+        var usersRoot = Path.Combine(root, "Users");
+        var skip = new List<string>();
+        void AddSkip(string path)
+        {
+            if (!string.IsNullOrWhiteSpace(path)) skip.Add(path.TrimEnd('\\') + "\\");
+        }
+
+        foreach (var part in new[]
+        {
+            "WinSxS", "Installer", "SoftwareDistribution", "LiveKernelReports", "Logs", "Panther",
+            "Performance\\WinSAT", "System32\\winevt", "System32\\WDI\\LogFiles", "System32\\LogFiles",
+            "debug", "CbsTemp", "System32\\DriverStore", "SysWOW64\\DriverStore",
+        })
+        {
+            AddSkip(Path.Combine(windows, part.Replace('/', '\\')));
+        }
+        foreach (var part in new[]
+        {
+            "USOShared\\Logs", "USOPrivate\\UpdateStore", "Microsoft\\Windows\\WER",
+            "Microsoft\\Windows Defender", "Microsoft\\Microsoft Antimalware", "Microsoft\\ClickToRun",
+        })
+        {
+            AddSkip(Path.Combine(programData, part));
+        }
+        AddSkip(Path.Combine(programFiles, "WindowsApps"));
+        AddSkip(Path.Combine(root, "$Recycle.Bin"));
+        AddSkip(Path.Combine(root, "System Volume Information"));
+
+        try
+        {
+            foreach (var user in Directory.GetDirectories(usersRoot))
+            {
+                foreach (var part in new[]
+                {
+                    "AppData\\Local\\Microsoft\\Windows\\WER",
+                    "AppData\\Local\\Microsoft\\VisualStudio\\SettingsLogs",
+                    "AppData\\Local\\DBG",
+                    "AppData\\Local\\MigWiz",
+                })
+                {
+                    AddSkip(Path.Combine(user, part));
+                }
+            }
+        }
+        catch
+        {
+            // 用户目录枚举失败不影响其余扫描。
+        }
+
+        bool IsSkipped(string directory)
+        {
+            string full;
+            try { full = Path.GetFullPath(directory).TrimEnd('\\') + "\\"; }
+            catch { return true; }
+            foreach (var prefix in skip)
+            {
+                if (full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        bool IsCoveredLogFile(string path)
+        {
+            var parent = (Path.GetDirectoryName(path) ?? string.Empty).ToLowerInvariant();
+            if (parent == windows.ToLowerInvariant()) return true;
+            if (parent.StartsWith(usersRoot.ToLowerInvariant() + "\\")
+                && (parent.EndsWith("\\appdata\\local\\microsoft\\windows", StringComparison.Ordinal)
+                    || parent.EndsWith("\\appdata\\roaming\\microsoft\\windows", StringComparison.Ordinal)))
+            {
+                return true;
+            }
+            var lower = path.ToLowerInvariant();
+            if (lower.Contains("\\appdata\\local\\microsoft\\clr_", StringComparison.Ordinal)) return true;
+            if (lower.Contains("\\appdata\\local\\packages\\", StringComparison.Ordinal)
+                && (lower.Contains("\\ac\\microsoft\\clr_", StringComparison.Ordinal)
+                    || lower.Contains("\\ac\\#!\\microsoft\\clr_", StringComparison.Ordinal)))
+            {
+                return true;
+            }
+            return false;
+        }
+
+        static void MeasureDirectory(string directory, CancellationToken token, out long bytes, out int files)
+        {
+            long total = 0;
+            var count = 0;
+            var pending = new Stack<string>();
+            pending.Push(directory);
+            while (pending.Count > 0)
+            {
+                token.ThrowIfCancellationRequested();
+                var current = pending.Pop();
+                string[] entries;
+                try { entries = Directory.GetFileSystemEntries(current); }
+                catch { continue; }
+                foreach (var entry in entries)
+                {
+                    token.ThrowIfCancellationRequested();
+                    FileAttributes attributes;
+                    try { attributes = File.GetAttributes(entry); }
+                    catch { continue; }
+                    if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    if ((attributes & FileAttributes.Directory) != 0)
+                    {
+                        pending.Push(entry);
+                        continue;
+                    }
+                    count++;
+                    try { total += new FileInfo(entry).Length; }
+                    catch { }
+                }
+            }
+            bytes = total;
+            files = count;
+        }
+
+        var stack = new Stack<string>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var directory = stack.Pop();
+            string[] entries;
+            try { entries = Directory.GetFileSystemEntries(directory); }
+            catch { continue; }
+            foreach (var entry in entries)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                FileAttributes attributes;
+                try { attributes = File.GetAttributes(entry); }
+                catch { continue; }
+                if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
+                if ((attributes & FileAttributes.Directory) != 0)
+                {
+                    if (IsSkipped(entry)) continue;
+                    var name = Path.GetFileName(entry);
+                    if (name.Equals("log", StringComparison.OrdinalIgnoreCase) || name.Equals("logs", StringComparison.OrdinalIgnoreCase))
+                    {
+                        MeasureDirectory(entry, cancellationToken, out var bytes, out var files);
+                        onTarget(entry, true, bytes, files);
+                        continue;
+                    }
+                    stack.Push(entry);
+                    continue;
+                }
+                if (!entry.EndsWith(".log", StringComparison.OrdinalIgnoreCase)) continue;
+                if (IsCoveredLogFile(entry)) continue;
+                long length = 0;
+                try { length = new FileInfo(entry).Length; }
+                catch { }
+                onTarget(entry, false, length, 1);
+            }
         }
     }
 

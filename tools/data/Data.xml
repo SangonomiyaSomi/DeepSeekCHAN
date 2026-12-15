@@ -1,74 +1,107 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Data>
   <CleanCollection4>
-    
-    <Item Name="#以前的 Windows 系统" Level="2">
-      <Description>#在系统升级或者还原后留下的系统备份。</Description>
-      <Warning>#删除后你将无法回滚到以前安装的系统。</Warning>
-      <Group>#系统垃圾</Group>
-      <Scan Work="5">
+    <Item Name="#Windows 临时安装文件" Level="2">
+      <Description>#在系统升级或者还原后留下的系统临时安装文件，如果你确定当前没有进行系统升级或者还原，那么可以安全删除。</Description>
+      <Group>#Windows 系统相关</Group>
+      <Scan Work="3">
         <Applicable>
-          <FileExist FilePath="%SystemDrive%\Windows.old" />
+          <Or>
+            <FileExist FilePath="%SystemDrive%\$Windows.~BT" />
+            <FileExist FilePath="%SystemDrive%\$Windows.~WS" />
+            <FileExist FilePath="%SystemDrive%\$Windows.~LS" />
+          </Or>
         </Applicable>
         <Activate>
           <General RootPath="%SystemDrive%" Flags="Directory">
-            <Query>Windows.old*</Query>
+            <Query>$Windows.~BT</Query>
+            <Query>$Windows.~WS</Query>
+            <Query>$Windows.~LS</Query>
           </General>
         </Activate>
       </Scan>
     </Item>
-
-
-    <Item Name="#被取代的 WinSxS 组件" Level="2">
-      <Description>#清理被取代的组件并减少组件存储的大小。</Description>
-      <Group>#系统垃圾</Group>
+    <Item Name="#Windows Defender 无用文件" Level="2">
+      <Description>#该项目清理 WD，MSE，SCEP 等微软系安软的无用文件</Description>
+      <Group>#Windows 系统相关</Group>
       <ScanCollection>
-        
-        
-        
-        <Scan Work="15">
+        <Scan>
           <Applicable>
-            <OSVersion Compare="&lt;">10.0</OSVersion>
+            <Or>
+              <FileExist FilePath="%ProgramData%\Microsoft\Windows Defender" />
+              <FileExist FilePath="%ProgramData%\Microsoft\Microsoft Antimalware" />
+            </Or>
           </Applicable>
-          <Warning>#清理后将无法卸载更新，如果有卸载更新需求请勿使用此选项。</Warning>
           <Activate>
-            <Custom ProcName="DismComponentCleanup" Flags="#1" />
-          </Activate>
-        </Scan>
-        
-        
-        <Scan Work="15">
-          <Applicable>
-            <OSVersion Compare="&gt;=">10.0</OSVersion>
-            <ImageFlags>1</ImageFlags>
-          </Applicable>
-          <Warning>#清理后将无法卸载更新，此外 ResetBase 模式跟系统重置功能有冲突，如果有卸载更新或者系统重置需求请勿使用此选项。</Warning>
-          <Activate>
-            <Custom ProcName="DismComponentCleanup" Flags="#1" />
-          </Activate>
-        </Scan>
-        
-        
-        <Scan Work="50">
-          <Name>#被取代的 WinSxS 组件（非常慢）</Name>
-          <Applicable>
-            <OSVersion Compare="&gt;=">10.0</OSVersion>
-            <Not>
-              <ImageFlags>1</ImageFlags>
-            </Not>
-          </Applicable>
-          <Warning>#清理后将无法卸载更新，如果有卸载更新需求请勿使用此选项。</Warning>
-          <Activate>
-            <Custom ProcName="DismComponentCleanup" />
+            <General RootPath="%ProgramData%\Microsoft\Windows Defender\LocalCopy\" />
+            <General RootPath="%ProgramData%\Microsoft\Windows Defender\Support\" />
+            <General RootPath="%ProgramData%\Microsoft\Windows Defender\Network Inspection System\Support\" />
+            <General RootPath="%ProgramData%\Microsoft\Microsoft Antimalware\LocalCopy\" />
+            <General RootPath="%ProgramData%\Microsoft\Microsoft Antimalware\Support\" />
+            <General RootPath="%ProgramData%\Microsoft\Microsoft Antimalware\Network Inspection System\Support\" />
           </Activate>
         </Scan>
       </ScanCollection>
     </Item>
-
-
+    <Item Name="#系统还原点" Level="1">
+      <Description>#先删除全部还原点，再创建一个新的还原点(当系统还原已启用时)</Description>
+      <Warning>#清理后将无法使用之前创建的还原点，如果有使用之前的还原点的需求请勿使用此选项。</Warning>
+      <Group>#Windows 系统相关</Group>
+      <Scan Type="Custom">
+        <Applicable>
+          <ImageFlags>1</ImageFlags>
+        </Applicable>
+        <Activate>
+          <Custom ProcName="NCSRPointOnlineCleanup" />
+        </Activate>
+      </Scan>
+    </Item>
+    <Item Name="#NET 程序集缓存" Level="2">
+      <Description>#NET 程序运行过程中产生的机器代码缓存文件，不建议频繁清理此条目。</Description>
+      <Group>#Windows 系统相关</Group>
+      <Scan Work="5">
+        <Activate>
+          <General RootPath="%SystemRoot%\assembly\NativeImages_v*" Flags="Directory">
+            <Excluded>Temp</Excluded>
+            <Query>*</Query>
+          </General>
+          <General RootPath="%SystemRoot%\assembly\temp" Flags="Directory" />
+          <General RootPath="%SystemRoot%\assembly\tmp" Flags="Directory" />
+        </Activate>
+      </Scan>
+    </Item>
+    <Item Name="#Installer 目录" Level="0">
+      <Description>#清理被取代的 msp 补丁并减少 Installer 目录的大小。</Description>
+      <Warning>#(这是一个实验性功能)清理后将无法卸载被取代的 msp 更新，如果有卸载更新需求请勿使用此选项。</Warning>
+      <Group>#Windows 系统相关</Group>
+      <Scan>
+        <Applicable>
+          <FileExist FilePath="%SystemDrive%\Windows\Installer" />
+        </Applicable>
+        <Activate>
+          <Custom ProcName="NCInstallerFolderCleanup" />
+        </Activate>
+      </Scan>
+    </Item>
+    <Item Name="#Installer 基线缓存" Level="0">
+      <Description>#使用 Installer 技术的安装程序产生的缓存。</Description>
+      <Warning>#可能导致卸载 Office、VM 等应用程序需要安装包。</Warning>
+      <Group>#Windows 系统相关</Group>
+      <Scan Work="5">
+        <Applicable>
+          <FileExist FilePath="%SystemRoot%\Installer\$PatchCache$" />
+          <Not>
+            <FileExist FilePath="%SystemDrive%\Program Files\Common Files\Apple" />
+          </Not>
+        </Applicable>
+        <Activate>
+          <General RootPath="%SystemRoot%\Installer\$PatchCache$\" />
+        </Activate>
+      </Scan>
+    </Item>
     <Item Name="#Windows 报告" Level="3">
       <Description>#当程序遇到某些问题时，系统会在这里留下稳定性报告，建议你定期清理。</Description>
-      <Group>#系统垃圾</Group>
+      <Group>#Windows 系统相关</Group>
       <Scan>
         <Activate>
           <General RootPath="%SystemDrive%\Users\*\AppData\Local\Microsoft\Windows\WER\" />
@@ -77,32 +110,9 @@
         </Activate>
       </Scan>
     </Item>
-
-
-    <Item Name="#Windows 事件" Level="3">
-      <Description>#Windows 在运行过程中产生的事件。</Description>
-      <Group>#系统垃圾</Group>
-      <ScanCollection>
-        <Scan Type="Custom">
-          <Applicable>
-            <ImageFlags>1</ImageFlags>
-          </Applicable>
-          <Activate>
-            <Custom ProcName="NCWinEventLogOnlineCleanup" />
-          </Activate>
-        </Scan>
-        <Scan>
-          <Activate>
-            <General RootPath="%System%\winevt\Logs" />
-          </Activate>
-        </Scan>
-      </ScanCollection>
-    </Item>
-
-
     <Item Name="#Windows 日志" Level="3">
       <Description>#Windows 在运行时产生的日志。</Description>
-      <Group>#系统垃圾</Group>
+      <Group>#Windows 系统相关</Group>
       <Scan>
         <Activate>
           <General RootPath="%SystemRoot%" Flags="File">
@@ -128,7 +138,6 @@
           <General RootPath="%System%\WDI\LogFiles\*" />
           <General RootPath="%System%\LogFiles\*" />
           <General RootPath="%SystemRoot%\debug" />
-
           <General RootPath="%SystemDrive%\Users\*\AppData\Local\Packages\*\AC\Microsoft\CLR_*\*.log" />
           <General RootPath="%SystemDrive%\Users\*\AppData\Local\Packages\*\AC\#!*\Microsoft\CLR_*\*.log" />
           <General RootPath="%SystemDrive%\Users\*\AppData\Local\Packages\*\AC\Microsoft\CLR_*\*\*.log" />
@@ -136,12 +145,28 @@
         </Activate>
       </Scan>
     </Item>
-
-
-    <Item Name="#系统以及程序崩溃 dmp 文件" Level="1">
-      
+    <Item Name="#Windows 事件" Level="3">
+      <Description>#Windows 在运行过程中产生的事件。</Description>
+      <Group>#Windows 系统相关</Group>
+      <ScanCollection>
+        <Scan Type="Custom">
+          <Applicable>
+            <ImageFlags>1</ImageFlags>
+          </Applicable>
+          <Activate>
+            <Custom ProcName="NCWinEventLogOnlineCleanup" />
+          </Activate>
+        </Scan>
+        <Scan>
+          <Activate>
+            <General RootPath="%System%\winevt\Logs" />
+          </Activate>
+        </Scan>
+      </ScanCollection>
+    </Item>
+    <Item Name="#系统、程序崩溃 dump 文件" Level="1">
       <Description>#当系统蓝屏或者应用程序崩溃时产生的 dmp 文件。</Description>
-      <Group>#系统垃圾</Group>
+      <Group>#Windows 系统相关</Group>
       <Scan>
         <Activate>
           <General RootPath="%SystemDrive%\users\*\appdata\local" Flags="Directory">
@@ -154,214 +179,18 @@
         </Activate>
       </Scan>
     </Item>
-
-
-    <Item Name="#Windows Defender 保护历史记录" Level="2">
-      <Description>#Windows Defender 保护历史记录存放检测、隔离和受控文件夹访问日志；日志过多会导致保护历史页面闪退。</Description>
-      <Warning>#清理后无法还原被隔离文件</Warning>
-      <Group>#系统垃圾</Group>
-      <Scan>
-        <Applicable>
-          <FileExist FilePath="%ProgramData%\Microsoft\Windows Defender\Scans\History" />
-        </Applicable>
-        <Activate><Custom ProcName="WindowsDefenderHistoryCleanup" /></Activate>
-      </Scan>
-    </Item>
-
-
-    <Item Name="#Windows 更新安装记录" Level="2">
-      
-      <Description>#使用 Windows Update 安装更新后保存的记录。</Description>
-      <Warning>#删除后更新历史记录将被清空。</Warning>
-      <Group>#系统垃圾</Group>
-      <Scan>
-        <Applicable>
-          <ImageFlags>1</ImageFlags>
-          <FileExist FilePath="%SystemRoot%\SoftwareDistribution\DataStore" />
-        </Applicable>
-        <Activate>
-          <Custom ProcName="WindowsUpdateHistoryCleanup" /></Activate>
-      </Scan>
-    </Item>
-
-
-    <Item Name="#损坏的 Appx" Level="2">
-      <Description>#清理损坏的 Appx。例如 Visual Studio 的通用应用 XAML 设计器暴力删除临时生成的设计器应用，于是会出现大量损坏的 Appx。</Description>
-      <Group>#系统垃圾</Group>
-      <Scan>
-        <Applicable>
-          <ImageFlags>1</ImageFlags>
-          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Appx" Value="PackageRoot" />
-          <Or>
-            <And>
-              <Arch>9</Arch>
-              <FileVersion FilePath="%0%Config\amd64\NCleaner.dll" Compare="&gt;=">1.0.3.5</FileVersion>
-            </And>
-            <And>
-              <Arch>0</Arch>
-              <FileVersion FilePath="%0%Config\x86\NCleaner.dll" Compare="&gt;=">1.0.3.5</FileVersion>
-            </And>
-            <False />
-          </Or>
-        </Applicable>
-        <Activate>
-          <Custom ProcName="NCCorruptedAppXOnlineCleanup" />
-        </Activate>
-      </Scan>
-    </Item>
-
-
-    <Item Name="#过期 Appx 应用" Level="0">
-      <Description>#在 Appx 应用升级时，会留下老版本应用，该功能将删除那些不使用的老版本。</Description>
-      <Warning>#少数用户报告称使用后无法打开 Appx 应用，需要重新安装 Appx 应用。</Warning>
-      <Group>#系统垃圾</Group>
-      <Scan Work="4">
-        <Applicable>
-          <ImageFlags>1</ImageFlags>
-          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Appx" Value="PackageRoot" />
-        </Applicable>
-        <Activate>
-          <Custom ProcName="DismAppxsCleanup" />
-        </Activate>
-      </Scan>
-    </Item>
-
-
-    <Item Name="#系统还原点" Level="0">
-      <Description>#先删除全部还原点，再创建一个新的还原点(当系统还原已启用时)</Description>
-      <Warning>#清理后将无法使用之前创建的还原点，如果有使用之前的还原点的需求请勿使用此选项。</Warning>
-      <Group>#系统垃圾</Group>
-      <Scan Type="Custom">
-        <Applicable>
-          <ImageFlags>1</ImageFlags>
-        </Applicable>
-        <Activate>
-          <Custom ProcName="NCSRPointOnlineCleanup" />
-        </Activate>
-      </Scan>
-    </Item>
-
-
-    <Item Name="#以前的 Dism++ 组件" Level="3">
-      
-      <Description>#以前版本的 Dism++ 使用的文件。</Description>
-      <Group>#程序垃圾</Group>
-      <Scan>
-        <Applicable>
-          <ImageFlags>1</ImageFlags>
-        </Applicable>
-        <Activate>
-          <General RootPath="%0%Config\">
-            <Query>wsusscn2.cab.Session</Query>
-            <Query>DismRule.xml</Query>
-            <Query>Dism.xml</Query>
-            <Query>Config*</Query>
-            <Excluded>Config.ini</Excluded>
-          </General>
-          <General RootPath="%0%Config\amd64">
-            <Query>BCDBoot</Query>
-            <Query>DuiLib.dll</Query>
-            <Query>Plug-in</Query>
-            <Query>nativedism.exe</Query>
-            <Query>Dism</Query>
-          </General>
-          <General RootPath="%0%Config\x86">
-            <Query>BCDBoot</Query>
-            <Query>DuiLib.dll</Query>
-            <Query>Plug-in</Query>
-            <Query>nativedism.exe</Query>
-            <Query>Dism</Query>
-          </General>
-          <General RootPath="%0%Config\Languages">
-            <Excluded>?GetLocaleName().zip</Excluded>
-          </General>
-          <General RootPath="%0%Config\Plugins" Flags="Directory">
-            <Query>{*}</Query>
-          </General>
-          <General RootPath="%0%">
-            <Query>*.dmp</Query>
-            <Query>What's New(beta).txt</Query>
-            <Query>What's New(Public).txt</Query>
-          </General>
-        </Activate>
-      </Scan>
-    </Item>
-
-
-    <Item Name="#微软系安软无用文件" Level="2">
-      <Description>#该项目清理 WD，MSE，SCEP 等微软系安软的无用文件</Description>
-      <Group>#程序垃圾</Group>
-      <ScanCollection>
-        <Scan>
-          <Applicable>
-            <Or>
-              <FileExist FilePath="%ProgramData%\Microsoft\Windows Defender" />
-              <FileExist FilePath="%ProgramData%\Microsoft\Microsoft Antimalware" />
-            </Or>
-          </Applicable>
-          <Activate>
-            <General RootPath="%ProgramData%\Microsoft\Windows Defender\LocalCopy\" />
-            <General RootPath="%ProgramData%\Microsoft\Windows Defender\Support\" />
-            <General RootPath="%ProgramData%\Microsoft\Windows Defender\Network Inspection System\Support\" />
-            <General RootPath="%ProgramData%\Microsoft\Microsoft Antimalware\LocalCopy\" />
-            <General RootPath="%ProgramData%\Microsoft\Microsoft Antimalware\Support\" />
-            <General RootPath="%ProgramData%\Microsoft\Microsoft Antimalware\Network Inspection System\Support\" />
-          </Activate>
-        </Scan>
-      </ScanCollection>
-    </Item>
-
-
-    <Item Name="#Visual Studio 日志" Level="2">
-      <Description>#使用 Visual Studio 所产生的日志</Description>
-      <Group>#程序垃圾</Group>
-      <ScanCollection>
-        <Scan>
-          <Applicable>
-            <FileExist FilePath="%ProgramData%\Microsoft\VisualStudio" />
-          </Applicable>
-          <Activate>
-            <General RootPath="%SystemDrive%\Users\*\AppData\Local\Microsoft\VisualStudio\SettingsLogs\" />
-          </Activate>
-        </Scan>
-      </ScanCollection>
-    </Item>
-
-
-    <Item Name="#Office 365/2016 安装源" Level="2" Work="3">
-      
-      <Description>#安装 Office 365/2016 后产生的安装源。</Description>
-      <Warning>#清理可能导致无法正常卸载 Office。</Warning>
-      <Group>#程序垃圾</Group>
-      <Scan>
-        <Applicable>
-          <FileExist FilePath="%ProgramData%\Microsoft\ClickToRun\" />
-        </Applicable>
-        <Activate>
-          <General RootPath="%ProgramData%\Microsoft\ClickToRun\">
-            <Excluded>MachineData</Excluded>
-            <Excluded>UserData</Excluded>
-          </General>
-        </Activate>
-      </Scan>
-    </Item>
-
-
     <Item Name="#Windows 预读取文件" Level="2">
-      
       <Description>#用于加速下次程序启动速度，不建议频繁清理此条目。</Description>
-      <Group>#缓存/临时文件</Group>
+      <Group>#Windows 系统相关</Group>
       <Scan>
         <Activate>
           <General RootPath="%SystemRoot%\Prefetch" />
         </Activate>
       </Scan>
     </Item>
-
-
     <Item Name="#传递优化缓存" Level="2">
       <Description>#Win10 开始使用传递优化（DeliveryOptimization）服务下载 Windows 更新和通用应用（UWP）产生的缓存文件</Description>
-      <Group>#缓存/临时文件</Group>
+      <Group>#Windows 系统相关</Group>
       <ScanCollection>
         <Scan Type="Custom">
           <Applicable>
@@ -386,11 +215,23 @@
         </Scan>
       </ScanCollection>
     </Item>
-
-
+    <Item Name="#Windows 更新安装记录" Level="2">
+      <Description>#使用 Windows Update 安装更新后保存的记录。</Description>
+      <Warning>#删除后更新历史记录将被清空。</Warning>
+      <Group>#Windows 系统相关</Group>
+      <Scan>
+        <Applicable>
+          <ImageFlags>1</ImageFlags>
+          <FileExist FilePath="%SystemRoot%\SoftwareDistribution\DataStore" />
+        </Applicable>
+        <Activate>
+          <Custom ProcName="WindowsUpdateHistoryCleanup" />
+        </Activate>
+      </Scan>
+    </Item>
     <Item Name="#Windows 下载缓存" Level="2">
       <Description>#Windows 在下载更新以及更新 Metro 应用时会在这里产生临时安装包。</Description>
-      <Group>#缓存/临时文件</Group>
+      <Group>#Windows 系统相关</Group>
       <ScanCollection>
         <Scan>
           <Applicable>
@@ -401,36 +242,49 @@
             <General RootPath="%SystemRoot%\SoftwareDistribution\Download" />
           </Activate>
         </Scan>
-        
       </ScanCollection>
     </Item>
-
-
-    <Item Name="#Windows 临时安装文件" Level="2">
-      <Description>#在系统升级或者还原后留下的系统临时安装文件，如果你确定当前没有进行系统升级或者还原，那么可以安全删除。</Description>
-      <Group>#缓存/临时文件</Group>
-      <Scan Work="3">
-        <Applicable>
-          <Or>
-            <FileExist FilePath="%SystemDrive%\$Windows.~BT" />
-            <FileExist FilePath="%SystemDrive%\$Windows.~WS" />
-            <FileExist FilePath="%SystemDrive%\$Windows.~LS" />
-          </Or>
-        </Applicable>
-        <Activate>
-          <General RootPath="%SystemDrive%" Flags="Directory">
-            <Query>$Windows.~BT</Query>
-            <Query>$Windows.~WS</Query>
-            <Query>$Windows.~LS</Query>
-          </General>
-        </Activate>
-      </Scan>
+    <Item Name="#被取代的 WinSxS 组件" Level="2">
+      <Description>#清理被取代的组件并减少组件存储的大小。</Description>
+      <Group>#Windows 系统相关</Group>
+      <ScanCollection>
+        <Scan Work="15">
+          <Applicable>
+            <OSVersion Compare="&lt;">10.0</OSVersion>
+          </Applicable>
+          <Warning>#清理后将无法卸载更新，如果有卸载更新需求请勿使用此选项。</Warning>
+          <Activate>
+            <Custom ProcName="DismComponentCleanup" Flags="#1" />
+          </Activate>
+        </Scan>
+        <Scan Work="15">
+          <Applicable>
+            <OSVersion Compare="&gt;=">10.0</OSVersion>
+            <ImageFlags>1</ImageFlags>
+          </Applicable>
+          <Warning>#清理后将无法卸载更新，此外 ResetBase 模式跟系统重置功能有冲突，如果有卸载更新或者系统重置需求请勿使用此选项。</Warning>
+          <Activate>
+            <Custom ProcName="DismComponentCleanup" Flags="#1" />
+          </Activate>
+        </Scan>
+        <Scan Work="50">
+          <Name>#被取代的 WinSxS 组件（非常慢）</Name>
+          <Applicable>
+            <OSVersion Compare="&gt;=">10.0</OSVersion>
+            <Not>
+              <ImageFlags>1</ImageFlags>
+            </Not>
+          </Applicable>
+          <Warning>#清理后将无法卸载更新，如果有卸载更新需求请勿使用此选项。</Warning>
+          <Activate>
+            <Custom ProcName="DismComponentCleanup" />
+          </Activate>
+        </Scan>
+      </ScanCollection>
     </Item>
-
-
     <Item Name="#WinSxS 临时文件" Level="3">
       <Description>#系统更新时在 WinSxS 里面产生的临时文件。</Description>
-      <Group>#缓存/临时文件</Group>
+      <Group>#Windows 系统相关</Group>
       <Scan>
         <Activate>
           <General RootPath="%SystemRoot%\WinSxS\ManifestCache" />
@@ -438,92 +292,23 @@
         </Activate>
       </Scan>
     </Item>
-
-
-    <Item Name="#Package Cache 目录" Level="2">
-      <Description>#Package Cache 目录存放以 WIX 为基础的安装程序的安装源</Description>
-      <Warning>#清理后基于 WIX 的安装程序例如 VS 可以正常卸载；但升级、修复、增添组件需要联网或者备好安装镜像</Warning>
-      <Group>#缓存/临时文件</Group>
-      <Scan>
-        <Applicable>
-          <FileExist FilePath="%ProgramData%\Package Cache" />
-        </Applicable>
-        <Activate>
-          <Custom ProcName="NCPackageCacheFolderCleanup" />
-        </Activate>
-      </Scan>
-    </Item>
-
-
-    <Item Name="#Microsoft .NET 安装缓存" Level="2">
-      
-      <Description>#安装 Microsoft .NET 补丁残留的安装缓存。</Description>
-      <Warning>#此条目最新添加，可能引发意外问题！</Warning>
-      <Group>#缓存/临时文件</Group>
-      <ScanCollection>
-        <Scan>
-          <Applicable>
-            <Arch>9</Arch>
-            <FileExist FilePath="%ProgramFiles%\Microsoft.NET\Multi-Targeting Pack" Wow64="All" />
-          </Applicable>
-          <Activate>
-            <General RootPath="%ProgramFiles%\Microsoft.NET\Multi-Targeting Pack\*" Flags="Directory">
-              <Query>SetupCache</Query>
-            </General>
-            <General RootPath="%ProgramFilesX86%\Microsoft.NET\Multi-Targeting Pack\*" Flags="Directory">
-              <Query>SetupCache</Query>
-            </General>
-          </Activate>
-        </Scan>
-        <Scan>
-          <Applicable>
-            <FileExist FilePath="%ProgramFiles%\Microsoft SQL Server" />
-          </Applicable>
-          <Activate>
-            <General RootPath="%ProgramFiles%\Microsoft.NET\Multi-Targeting Pack\*" Flags="Directory">
-              <Query>SetupCache</Query>
-            </General>
-          </Activate>
-        </Scan>
-      </ScanCollection>
-    </Item>
-
-
-    <Item Name="#NET 程序集缓存" Level="2">
-      
-      <Description>#NET 程序运行过程中产生的机器代码缓存文件，不建议频繁清理此条目。</Description>
-      <Group>#缓存/临时文件</Group>
+    <Item Name="#以前的 Windows 系统" Level="2">
+      <Description>#在系统升级或者还原后留下的系统备份。</Description>
+      <Warning>#删除后你将无法回滚到以前安装的系统。</Warning>
+      <Group>#Windows 系统相关</Group>
       <Scan Work="5">
-        <Activate>
-          <General RootPath="%SystemRoot%\assembly\NativeImages_v*" Flags="Directory">
-            <Excluded>Temp</Excluded>
-            <Query>*</Query>
-          </General>
-          <General RootPath="%SystemRoot%\assembly\temp" Flags="Directory" />
-          <General RootPath="%SystemRoot%\assembly\tmp" Flags="Directory" />
-        </Activate>
-      </Scan>
-    </Item>
-
-
-    <Item Name="#NuGet 包缓存" Level="2">
-      <Description>#引用了 NuGet 包的.NET 应用程序在使用 Visual Studio 生成时产生的缓存（尤其是使用 WinUI3 构建的应用程序）。</Description>
-      <Warning>#如果未在 Visual Studio 的首选项中打开“允许 NuGet 下载缺少的程序包”，则应用生成将会失败。</Warning>
-      <Group>#缓存/临时文件</Group>
-      <Scan>
         <Applicable>
-          <FileExist FilePath="%USERPROFILE%\.nuget" />
-          <FileExist FilePath="%LOCALAPPDATA%\NuGet\v3-cache" />
+          <FileExist FilePath="%SystemDrive%\Windows.old" />
         </Applicable>
         <Activate>
-          <General RootPath="%USERPROFILE%\.nuget" />
+          <General RootPath="%SystemDrive%" Flags="Directory">
+            <Query>Windows.old*</Query>
+          </General>
         </Activate>
       </Scan>
     </Item>
-
-
     <Item Name="#缩略图缓存" Level="2">
-      <Group>#缓存/临时文件</Group>
+      <Group>#Windows 系统相关</Group>
       <ScanCollection>
         <Scan Type="Custom">
           <Name>#缩略图缓存(需重启 explorer)</Name>
@@ -550,11 +335,18 @@
         </Scan>
       </ScanCollection>
     </Item>
-
-
+    <Item Name="#Terminal Server Client 缓存" Level="3">
+      <Description>#Terminal Server Client 运行时产生的一些缓存文件。</Description>
+      <Group>#Windows 系统相关</Group>
+      <Scan>
+        <Activate>
+          <General RootPath="%SystemDrive%\Users\*\AppData\Local\Microsoft\Terminal Server Client\" />
+        </Activate>
+      </Scan>
+    </Item>
     <Item Name="#WinINet 网页缓存" Level="3">
       <Description>#清理每个用户账户和应用容器下的 Windows 网络组件（例如 IE，Edge）的网页缓存（仅支持默认目录）</Description>
-      <Group>#缓存/临时文件</Group>
+      <Group>#Windows 系统相关</Group>
       <Scan>
         <Applicable>
           <Or>
@@ -578,11 +370,9 @@
         </Activate>
       </Scan>
     </Item>
-
-
     <Item Name="#WinINet Cookies" Level="2">
       <Description>#清理每个用户账户和应用容器下的 Windows 网络组件（例如 IE，Edge）的 Cookies（仅支持默认目录）</Description>
-      <Group>#缓存/临时文件</Group>
+      <Group>#Windows 系统相关</Group>
       <Scan>
         <Applicable>
           <Or>
@@ -606,90 +396,126 @@
         </Activate>
       </Scan>
     </Item>
-
-
-    <Item Name="#Microsoft SQL Server 更新缓存" Level="2">
-      
-      <Description>#安装 Microsoft SQL Server 补丁残留的安装缓存。</Description>
-      <Warning>#此条目最新添加，可能引发意外问题！</Warning>
-      <Group>#缓存/临时文件</Group>
-      <ScanCollection>
-        <Scan>
-          <Applicable>
-            <Arch>9</Arch>
-            <FileExist FilePath="%ProgramFiles%\Microsoft SQL Server" Wow64="All" />
-          </Applicable>
-          <Activate>
-            <General RootPath="%ProgramFiles%\Microsoft SQL Server\*\Setup Bootstrap">
-              <Query>Update Cache</Query>
-            </General>
-            <General RootPath="%ProgramFilesX86%\Microsoft SQL Server\*\Setup Bootstrap">
-              <Query>Update Cache</Query>
-            </General>
-            
-            <General RootPath="%ProgramFiles%\Microsoft SQL Server\*\Setup Bootstrap\Log" />
-            <General RootPath="%ProgramFilesX86%\Microsoft SQL Server\*\Setup Bootstrap\Log" />
-            <General RootPath="%ProgramFiles%\Microsoft SQL Server\*\Setup Bootstrap">
-              <Query>SQLServer2008R2</Query>
-            </General>
-            <General RootPath="%ProgramFilesX86%\Microsoft SQL Server\*\Setup Bootstrap">
-              <Query>SQLServer2008R2</Query>
-            </General>
-          </Activate>
-        </Scan>
-
-        <Scan>
-          <Applicable>
-            <FileExist FilePath="%ProgramFiles%\Microsoft SQL Server" />
-          </Applicable>
-          <Activate>
-            <General RootPath="%ProgramFiles%\Microsoft SQL Server\*\Setup Bootstrap">
-              <Query>Update Cache</Query>
-            </General>
-
-            <General RootPath="%ProgramFiles%\Microsoft SQL Server\*\Setup Bootstrap\Log" />
-            <General RootPath="%ProgramFiles%\Microsoft SQL Server\*\Setup Bootstrap">
-              <Query>SQLServer2008R2</Query>
-            </General>
-          </Activate>
-        </Scan>
-      </ScanCollection>
-    </Item>
-
-
-    <Item Name="#新版 Visual Studio 安装源缓存" Level="2">
-      <Description>#该项目清理 Visual Studio 2017 及以后版本的安装源</Description>
-      <Warning>#清理后升级、修复、增添组件、卸载 Visual Studio 2017 及之后的版本需要联网</Warning>
-      <Group>#缓存/临时文件</Group>
+    <Item Name="#损坏的 Appx" Level="0">
+      <Description>#清理损坏的 Appx。例如 Visual Studio 的通用应用 XAML 设计器暴力删除临时生成的设计器应用，于是会出现大量损坏的 Appx。</Description>
+      <Group>#Windows 系统相关</Group>
       <Scan>
         <Applicable>
-          <FileExist FilePath="%ProgramData%\Microsoft\VisualStudio\Packages" />
+          <ImageFlags>1</ImageFlags>
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Appx" Value="PackageRoot" />
+          <Or>
+            <And>
+              <Arch>9</Arch>
+              <FileVersion FilePath="%0%Config\amd64\NCleaner.dll" Compare="&gt;=">1.0.3.5</FileVersion>
+            </And>
+            <And>
+              <Arch>0</Arch>
+              <FileVersion FilePath="%0%Config\x86\NCleaner.dll" Compare="&gt;=">1.0.3.5</FileVersion>
+            </And>
+            <False />
+          </Or>
         </Applicable>
         <Activate>
-          <Custom ProcName="NCVSPackageCacheCleanup" />
+          <Custom ProcName="NCCorruptedAppXOnlineCleanup" />
         </Activate>
       </Scan>
     </Item>
-
-
-    <Item Name="#Visual Studio 智能跟踪" Level="1">
-      
-      <Description>#Visual Studio 调试程序时留下的智能跟踪缓存。</Description>
-      <Group>#缓存/临时文件</Group>
-      <Scan>
+    <Item Name="#过期 Appx 应用" Level="0">
+      <Description>#在 Appx 应用升级时，会留下老版本应用，该功能将删除那些不使用的老版本。</Description>
+      <Warning>#少数用户报告称使用后无法打开 Appx 应用，需要重新安装 Appx 应用。</Warning>
+      <Group>#Windows 系统相关</Group>
+      <Scan Work="4">
         <Applicable>
-          <FileExist FilePath="%ProgramData%\Microsoft Visual Studio\10.0\TraceDebugging" />
+          <ImageFlags>1</ImageFlags>
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Appx" Value="PackageRoot" />
         </Applicable>
         <Activate>
-          <General RootPath="%ProgramData%\Microsoft Visual Studio\10.0\TraceDebugging" />
+          <Custom ProcName="DismAppxsCleanup" />
         </Activate>
       </Scan>
     </Item>
-
-
-    <Item Name="#PDB 缓存文件" Level="2">
+    <Item Name="#CompactOs" Level="0">
+      <Description>#对单纯读取的文件进行哈夫曼压缩，在不影响性能的情况下，显著减少系统体积。特别感谢矿工以及所有 Compact 团队成员无私的支持与帮助。</Description>
+      <Warning>#使用后可能导致某些程序无法正常运行甚至让系统无法启动，如果使用后出现问题，可以在 PE 中点击 恢复功能--&gt;撤销 Compact。</Warning>
+      <Group>#Windows 系统相关</Group>
+      <Scan Work="30">
+        <Applicable>
+          <Not>
+            <ImageFlags>4</ImageFlags>
+          </Not>
+          <Or>
+            <Or>
+              <OSVersion>6.1</OSVersion>
+              <OSVersion>6.2</OSVersion>
+            </Or>
+            <And>
+              <OSVersion Compare="&gt;=">6.3</OSVersion>
+              <FileExist FilePath="%System%\drivers\wof.sys" />
+            </And>
+          </Or>
+        </Applicable>
+        <Activate>
+          <Custom ProcName="DismCompactOs" />
+        </Activate>
+      </Scan>
+    </Item>
+    <Item Name="#硬链接合并" Level="0">
+      <Description>#使用利用 NTFS 硬链接特性合并所有文件内容相同的文件。</Description>
+      <Warning>#某些文件被硬链接合并后可能导致相关功能无法正常使用。</Warning>
+      <Group>#Windows 系统相关</Group>
+      <Scan Work="40">
+        <Activate>
+          <Custom ProcName="DismHardLinkMerge" />
+        </Activate>
+      </Scan>
+    </Item>
+    <Item Name="#硬链接备份" Level="0">
+      <Description>#硬链接合并功能留下的备份文件。</Description>
+      <Warning>#请你确保硬链接合并后系统正常，删除此文件将导致硬链接合并操作无法回滚！</Warning>
+      <Group>#Windows 系统相关</Group>
+      <Scan>
+        <Applicable>
+          <FileExist FilePath="%SystemDrive%\$HardLinkBackup" />
+        </Applicable>
+        <Activate>
+          <General RootPath="%SystemDrive%" Flags="Directory">
+            <Query>$HardLinkBackup</Query>
+          </General>
+        </Activate>
+      </Scan>
+    </Item>
+    <Item Name="#Microsoft Office 2016 / Microsoft 365 安装源" Level="2" Work="3">
+      <Description>#安装 Office 365/2016 后产生的安装源。</Description>
+      <Warning>#清理可能导致无法正常卸载 Office。</Warning>
+      <Group>#Microsoft 程序相关</Group>
+      <Scan>
+        <Applicable>
+          <FileExist FilePath="%ProgramData%\Microsoft\ClickToRun\" />
+        </Applicable>
+        <Activate>
+          <General RootPath="%ProgramData%\Microsoft\ClickToRun\">
+            <Excluded>MachineData</Excluded>
+            <Excluded>UserData</Excluded>
+          </General>
+        </Activate>
+      </Scan>
+    </Item>
+    <Item Name="#Package Cache" Level="2">
+      <Description>#Package Cache 目录存放以 WIX 为基础的安装程序的安装源</Description>
+      <Warning>#清理后基于 WIX 的安装程序例如 VS 可以正常卸载；但升级、修复、增添组件需要联网或者备好安装镜像</Warning>
+      <Group>#Microsoft 程序相关</Group>
+      <Scan>
+        <Applicable>
+          <FileExist FilePath="%ProgramData%\Package Cache" />
+        </Applicable>
+        <Activate>
+          <Custom ProcName="NCPackageCacheFolderCleanup" />
+        </Activate>
+      </Scan>
+    </Item>
+    <Item Name="#PDB 缓存" Level="2">
       <Description>#调试程序时创建的符号缓存，不建议频繁清理此条目。</Description>
-      <Group>#缓存/临时文件</Group>
+      <Group>#Microsoft 程序相关</Group>
       <Scan>
         <Applicable>
           <FileExist FilePath="%LOCALAPPDATA%\DBG" />
@@ -701,155 +527,23 @@
         </Activate>
       </Scan>
     </Item>
-
-
-    <Item Name="#Terminal Server Client 缓存" Level="3">
-      <Description>#Terminal Server Client 运行时产生的一些缓存文件。</Description>
-      <Group>#缓存/临时文件</Group>
-      <Scan>
-        <Activate>
-          <General RootPath="%SystemDrive%\Users\*\AppData\Local\Microsoft\Terminal Server Client\" />
-        </Activate>
-      </Scan>
-    </Item>
-
-
-    <Item Name="#临时文件" Level="2">
-      <Description>#一些程序为特定用户产生的临时文件。</Description>
-      <Group>#缓存/临时文件</Group>
+    <Item Name="#Microsoft Visual Studio 日志" Level="2">
+      <Description>#使用 Visual Studio 所产生的日志</Description>
+      <Group>#Microsoft 程序相关</Group>
       <ScanCollection>
         <Scan>
           <Applicable>
-            <ImageFlags>1</ImageFlags>
+            <FileExist FilePath="%ProgramData%\Microsoft\VisualStudio" />
           </Applicable>
           <Activate>
-            <General RootPath="?GetRegSz(HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Environment,TEMP)" />
-            <General RootPath="%Temp%" />
-            
-            <General RootPath="*\">
-              <Query>Found.*</Query>
-            </General>
-
-            <General RootPath="%SystemDrive%\Users\*\AppData\Local\Packages\*\AC\Temp\" />
-            <General RootPath="%SystemDrive%\Users\*\AppData\Local\Packages\*\AC\#!*\Temp\" />
-
-            <General RootPath="%SystemRoot%\ServiceProfiles\*\AppData\Local\Temp\" />
-            <General RootPath="%System%\config\systemprofile\AppData\Local\Temp\" />
-            <General RootPath="%SystemDrive%\Windows\SysWOW64\config\systemprofile\AppData\Local\Temp\" />
-          </Activate>
-        </Scan>
-        <Scan>
-          <Activate>
-            <General RootPath="%SystemDrive%\Users\*\AppData\Local\Temp\" />
-            <General RootPath="%SystemRoot%\Temp\" />
-            
-
-            <General RootPath="%SystemDrive%\Users\*\AppData\Local\Packages\*\AC\Temp\" />
-            <General RootPath="%SystemDrive%\Users\*\AppData\Local\Packages\*\AC\#!*\Temp\" />
-
-            <General RootPath="%SystemRoot%\ServiceProfiles\*\AppData\Local\Temp\" />
-            <General RootPath="%System%\config\systemprofile\AppData\Local\Temp\" />
-            <General RootPath="%SystemDrive%\Windows\SysWOW64\config\systemprofile\AppData\Local\Temp\" />
+            <General RootPath="%SystemDrive%\Users\*\AppData\Local\Microsoft\VisualStudio\SettingsLogs\" />
           </Activate>
         </Scan>
       </ScanCollection>
     </Item>
-
-
-    <Item Name="#腾讯相关软件下载目录" Level="3">
-      <Description>#腾讯相关软件更新时会在此留下残留。</Description>
-      <Group>#缓存/临时文件</Group>
-      <Scan>
-        <Applicable>
-          <FileExist FilePath="%ProgramData%\temp" />
-        </Applicable>
-        <Activate>
-          <General RootPath="%ProgramData%" Flags="Directory">
-            <Query>temp</Query>
-          </General>
-        </Activate>
-      </Scan>
-    </Item>
-
-
-    <Item Name="#QQ 临时数据" Level="2">
-      <Description>#QQ 运行时产生的临时文件还有日志，不影响 QQ 消息记录，建议定期删除。</Description>
-      <Group>#缓存/临时文件</Group>
-      <Scan>
-        <Applicable>
-          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Tencent" Wow64="True" />
-        </Applicable>
-        <Activate>
-          <General RootPath="%SystemDrive%\Users\*\AppData\Roaming\Tencent\" Flags="Directory">
-            <Query>AndroidAssist</Query>
-            <Query>AndroidServer</Query>
-            <Query>Logs</Query>
-            <Query>TXSSO\SetupLogs</Query>
-            <Query>TXSSO\SSOTemp</Query>
-          </General>
-          <General RootPath="%SystemDrive%\Users\*\AppData\Roaming\Tencent\Users\*\WinTemp\*" />
-          <General RootPath="%SystemX86%\config\systemprofile\AppData\Roaming\Tencent" Flags="Directory" />
-        </Activate>
-      </Scan>
-    </Item>
-
-
-    <Item Name="#Adobe Acrobat 安装源缓存" Level="2">
-      
-      <Description>#安装 Adobe Acrobat 后留下的安装缓存。</Description>
-      <Warning>#删除此条目可能导致 Adobe Acrobat 无法正常卸载！</Warning>
-      <Group>#缓存/临时文件</Group>
-      <Scan>
-        <Applicable>
-          <FileExist FilePath="%ProgramFilesX86%\Adobe\Acrobat DC\Setup Files" />
-        </Applicable>
-        <Activate>
-          <General RootPath="%ProgramFilesX86%\Adobe\Acrobat DC\Setup Files" />
-        </Activate>
-      </Scan>
-    </Item>
-
-
-    <Item Name="#Java 安装源缓存" Level="2">
-      
-      <Description>#Java 安装后留下的安装源缓存。</Description>
-      <Warning>#此条目可能影响 Java 的卸载。</Warning>
-      <Group>#缓存/临时文件</Group>
-      <Scan>
-        <Applicable>
-          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\JavaSoft" />
-        </Applicable>
-        <Activate>
-          <General RootPath="%SystemDrive%\Users\*\AppData\Roaming\Oracle\Java" Flags="Directory">
-            <Query>jre*.*.*_*</Query>
-            <Query>installcache</Query>
-            <Query>tmpinstall</Query>
-          </General>
-        </Activate>
-      </Scan>
-    </Item>
-
-
-    <Item Name="#IDM 临时文件" Level="2">
-      <Description>#Internet Download Manager 临时下载文件。</Description>
-      <Warning>#清理 IDM 临时文件可能导致正在下载的任务需要重新下载！</Warning>
-      <Group>#缓存/临时文件</Group>
-      <Scan>
-        <Applicable>
-          <ImageFlags>1</ImageFlags>
-          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Internet Download Manager" Wow64="True" />
-          <RegExist Key="HKEY_CURRENT_USER\Software\DownloadManager" Value="TempPath" />
-        </Applicable>
-        <Activate>
-          <General RootPath="?GetRegSz(HKEY_CURRENT_USER\Software\DownloadManager,TempPath,False)DwnlData\" />
-        </Activate>
-      </Scan>
-    </Item>
-
-
     <Item Name="#WebPI 缓存" Level="2">
       <Description>#Web 平台安装程序的缓存</Description>
-      <Group>#缓存/临时文件</Group>
+      <Group>#Microsoft 程序相关</Group>
       <Scan>
         <Applicable>
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Wow6432Node\Microsoft\WebPlatformInstaller" />
@@ -859,11 +553,9 @@
         </Activate>
       </Scan>
     </Item>
-
-
-    <Item Name="#常见的驱动临时解压目录" Level="3">
+    <Item Name="#常见驱动临时解压目录" Level="3">
       <Description>#Intel、AMD 以及 Nvidia 驱动在安装时留下的解压目录。</Description>
-      <Group>#驱动程序临时文件</Group>
+      <Group>#非 Microsoft 程序相关</Group>
       <Scan>
         <Applicable>
           <Or>
@@ -882,45 +574,10 @@
         </Activate>
       </Scan>
     </Item>
-
-
-    <Item Name="#Intel 驱动安装源缓存" Level="2">
-      
-      <Description>#Intel 驱动安装后留下的安装源缓存。</Description>
-      <Warning>#此条目可能影响 Intel 驱动的卸载。</Warning>
-      <Group>#驱动程序临时文件</Group>
-      <Scan>
-        <Applicable>
-          <FileExist FilePath="%ProgramData%\Intel\Package Cache" />
-        </Applicable>
-        <Activate>
-          <General RootPath="%ProgramData%\Intel\Package Cache" />
-        </Activate>
-      </Scan>
-    </Item>
-
-
-    <Item Name="#Nvidia 驱动安装包" Level="1">
-      
-      <Description>#Nvidia Geforce Experience 更新程序时产生的安装包。</Description>
-      <Warning>#此条目可能影响 Nvidia 驱动的卸载。</Warning>
-      <Group>#驱动程序临时文件</Group>
-      <Scan>
-        <Applicable>
-          <FileExist FilePath="%PROGRAMDATA%\NVIDIA Corporation\Downloader" />
-        </Applicable>
-        <Activate>
-          <General RootPath="%PROGRAMDATA%\NVIDIA Corporation\Downloader" />
-        </Activate>
-      </Scan>
-    </Item>
-
-
     <Item Name="#Nvidia 驱动安装源缓存" Level="2">
-      
       <Description>#Nvidia 驱动安装后留下的安装源缓存。</Description>
       <Warning>#此条目可能影响 Nvidia 驱动的卸载。</Warning>
-      <Group>#驱动程序临时文件</Group>
+      <Group>#非 Microsoft 程序相关</Group>
       <Scan>
         <Applicable>
           <FileExist FilePath="%ProgramFiles%\NVIDIA Corporation" />
@@ -931,13 +588,10 @@
         </Activate>
       </Scan>
     </Item>
-
-
     <Item Name="#Realtek 声卡驱动安装源缓存" Level="2">
-      
       <Description>#Realtek 声卡安装后留下的安装源缓存。</Description>
       <Warning>#此条目可能影响 Realtek 声卡驱动的卸载。</Warning>
-      <Group>#驱动程序临时文件</Group>
+      <Group>#非 Microsoft 程序相关</Group>
       <Scan>
         <Applicable>
           <FileExist FilePath="%ProgramFiles%\Realtek\Audio" />
@@ -951,115 +605,82 @@
         </Activate>
       </Scan>
     </Item>
-
-
-    <Item Name="#Installer 目录" Level="0">
-      <Description>#清理被取代的 msp 补丁并减少 Installer 目录的大小。</Description>
-      <Warning>#(这是一个实验性功能)清理后将无法卸载被取代的 msp 更新，如果有卸载更新需求请勿使用此选项。</Warning>
-      <Group>#专家模式条目</Group>
+    <Item Name="#Intel 驱动安装源缓存" Level="2">
+      <Description>#Intel 驱动安装后留下的安装源缓存。</Description>
+      <Warning>#此条目可能影响 Intel 驱动的卸载。</Warning>
+      <Group>#非 Microsoft 程序相关</Group>
       <Scan>
         <Applicable>
-          <FileExist FilePath="%SystemDrive%\Windows\Installer" />
+          <FileExist FilePath="%ProgramData%\Intel\Package Cache" />
         </Applicable>
         <Activate>
-          <Custom ProcName="NCInstallerFolderCleanup" />
+          <General RootPath="%ProgramData%\Intel\Package Cache" />
         </Activate>
       </Scan>
     </Item>
-
-
-    <Item Name="#Installer 基线缓存" Level="0">
-      <Description>#使用 Installer 技术的安装程序产生的缓存。</Description>
-      <Warning>#可能导致卸载 Office、VM 等应用程序需要安装包。</Warning>
-      <Group>#专家模式条目</Group>
-      <Scan Work="5">
-        <Applicable>
-          <FileExist FilePath="%SystemRoot%\Installer\$PatchCache$" />
-          <Not>
-            <FileExist FilePath="%SystemDrive%\Program Files\Common Files\Apple" />
-          </Not>
-        </Applicable>
-        <Activate>
-          <General RootPath="%SystemRoot%\Installer\$PatchCache$\" />
-        </Activate>
-      </Scan>
-    </Item>
-
-
-    <Item Name="#系统自带 Appx 应用" Level="0">
-      <Description>#此功能将移除所有系统自带 Appx 应用，移除后可以在 Windows 应用商店重新下载他们。</Description>
-      <Group>#专家模式条目</Group>
-      <Scan Work="4">
-        <Applicable>
-          <Not>
-            <ImageFlags>1</ImageFlags>
-          </Not>
-          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Appx" Value="PackageRoot" />
-        </Applicable>
-        <Activate>
-          <Custom ProcName="DismAppxsCleanup" Flags="All" />
-        </Activate>
-      </Scan>
-    </Item>
-
-
-    <Item Name="#CompactOs（较慢）" Level="0">
-      <Description>#对单纯读取的文件进行哈夫曼压缩，在不影响性能的情况下，显著减少系统体积。特别感谢矿工以及所有 Compact 团队成员无私的支持与帮助。</Description>
-      <Warning>#使用后可能导致某些程序无法正常运行甚至让系统无法启动，如果使用后出现问题，可以在 PE 中点击 恢复功能--&gt;撤销 Compact。</Warning>
-      <Group>#专家模式条目</Group>
-      <Scan Work="30">
-        <Applicable>
-          <Not>
-            <ImageFlags>4</ImageFlags>
-          </Not>
-          <Or>
-            <Or>
-              
-              <OSVersion>6.1</OSVersion>
-              <OSVersion>6.2</OSVersion>
-            </Or>
-            <And>
-              
-              <OSVersion Compare="&gt;=">6.3</OSVersion>
-              <FileExist FilePath="%System%\drivers\wof.sys" />
-            </And>
-          </Or>
-        </Applicable>
-        <Activate>
-          <Custom ProcName="DismCompactOs" />
-        </Activate>
-      </Scan>
-    </Item>
-
-
-    <Item Name="#硬链接合并（较慢）" Level="0">
-      <Description>#使用利用 NTFS 硬链接特性合并所有文件内容相同的文件。</Description>
-      <Warning>#某些文件被硬链接合并后可能导致相关功能无法正常使用。</Warning>
-      <Group>#专家模式条目</Group>
-      <Scan Work="40">
-        <Activate>
-          <Custom ProcName="DismHardLinkMerge" />
-        </Activate>
-      </Scan>
-    </Item>
-  <Item Name="#硬链接备份" Level="0">
-      <Description>#硬链接合并功能留下的备份文件。</Description>
-      <Warning>#请你确保硬链接合并后系统正常，删除此文件将导致硬链接合并操作无法回滚！</Warning>
-      <Group>#专家模式条目</Group>
+    <Item Name="#Nvidia 驱动安装包" Level="1">
+      <Description>#Nvidia Geforce Experience 更新程序时产生的安装包。</Description>
+      <Warning>#此条目可能影响 Nvidia 驱动的卸载。</Warning>
+      <Group>#非 Microsoft 程序相关</Group>
       <Scan>
         <Applicable>
-          <FileExist FilePath="%SystemDrive%\$HardLinkBackup" />
+          <FileExist FilePath="%PROGRAMDATA%\NVIDIA Corporation\Downloader" />
         </Applicable>
         <Activate>
-          <General RootPath="%SystemDrive%" Flags="Directory">
-            <Query>$HardLinkBackup</Query>
+          <General RootPath="%PROGRAMDATA%\NVIDIA Corporation\Downloader" />
+        </Activate>
+      </Scan>
+    </Item>
+    <Item Name="#Java 安装源缓存" Level="2">
+      <Description>#Java 安装后留下的安装源缓存。</Description>
+      <Warning>#此条目可能影响 Java 的卸载。</Warning>
+      <Group>#非 Microsoft 程序相关</Group>
+      <Scan>
+        <Applicable>
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\JavaSoft" />
+        </Applicable>
+        <Activate>
+          <General RootPath="%SystemDrive%\Users\*\AppData\Roaming\Oracle\Java" Flags="Directory">
+            <Query>jre*.*.*_*</Query>
+            <Query>installcache</Query>
+            <Query>tmpinstall</Query>
           </General>
         </Activate>
       </Scan>
     </Item>
-
-
-    </CleanCollection4>
+    <Item Name="#Tencent QQ 临时数据" Level="2">
+      <Description>#QQ 运行时产生的临时文件还有日志，不影响 QQ 消息记录，建议定期删除。</Description>
+      <Group>#非 Microsoft 程序相关</Group>
+      <Scan>
+        <Applicable>
+          <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Tencent" Wow64="True" />
+        </Applicable>
+        <Activate>
+          <General RootPath="%SystemDrive%\Users\*\AppData\Roaming\Tencent\" Flags="Directory">
+            <Query>AndroidAssist</Query>
+            <Query>AndroidServer</Query>
+            <Query>Logs</Query>
+            <Query>TXSSO\SetupLogs</Query>
+            <Query>TXSSO\SSOTemp</Query>
+          </General>
+          <General RootPath="%SystemDrive%\Users\*\AppData\Roaming\Tencent\Users\*\WinTemp\*" />
+          <General RootPath="%SystemX86%\config\systemprofile\AppData\Roaming\Tencent" Flags="Directory" />
+        </Activate>
+      </Scan>
+    </Item>
+    <Item Name="#不包含以上日志的所有日志" Level="2">
+      <Description>#扫描 C 盘上未被其他日志条目覆盖的 .log 日志文件和名为 log / logs 的文件夹。</Description>
+      <Warning>#正在使用的日志文件会被跳过；删除日志可能影响程序排错。</Warning>
+      <ScanCollection>
+        <Scan Work="30">
+          <Activate>
+            <Custom ProcName="NCOtherLogsCleanup" />
+          </Activate>
+        </Scan>
+      </ScanCollection>
+      <Group>#非 Microsoft 程序相关</Group>
+    </Item>
+  </CleanCollection4>
   <SystemOptimization>
     <Group Name="#任务栏相关设置">
       <Item Type="Combo" Name="#将任务栏中的 Cortana 调整为">
@@ -1100,7 +721,6 @@
             </Activate>
           </Dropdown>
         </Current>
-
         <Default>
           <Dropdown Name="#隐藏">
             <Applicable>
@@ -1133,7 +753,6 @@
           </Dropdown>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#隐藏“任务视图”按钮">
         <Applicable>
           <OSVersion Compare="&gt;=">10.0</OSVersion>
@@ -1157,7 +776,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -1176,8 +794,6 @@
           </False>
         </Default>
       </Item>
-
-      
       <Item Type="CheckBox" Name="#隐藏操作中心任务栏托盘">
         <Applicable>
           <OSVersion Compare="&lt;">10.0</OSVersion>
@@ -1218,8 +834,6 @@
           </False>
         </Default>
       </Item>
-
-      
       <Item Type="CheckBox" Name="#隐藏操作中心任务栏托盘">
         <Applicable>
           <OSVersion Compare="&gt;=">10.0</OSVersion>
@@ -1260,7 +874,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#始终在任务栏显示所有图标和通知">
         <Current>
           <State>
@@ -1297,7 +910,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="Combo" Name="#当任务栏被占满时">
         <Applicable>
           <OSVersion Compare="&gt;=">6.1</OSVersion>
@@ -1368,7 +980,6 @@
           </Dropdown>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#锁定任务栏">
         <Current>
           <State>
@@ -1411,7 +1022,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#任务栏使用小图标">
         <Current>
           <State>
@@ -1450,7 +1060,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#隐藏任务栏上的人脉">
         <Applicable>
           <OSVersion Compare="&gt;=">10.0.16199</OSVersion>
@@ -1475,7 +1084,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -1494,7 +1102,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#*隐藏某些 SATA 硬盘任务栏图标">
         <Applicable>
           <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\nvata" />
@@ -1517,7 +1124,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#任务栏时钟精确到秒">
         <Applicable>
           <OSVersion Compare="&gt;=">10.0</OSVersion>
@@ -1558,7 +1164,6 @@
         </Default>
       </Item>
     </Group>
-    
     <Group Name="#Windows主题相关设置">
       <Item Type="CheckBox" Name="#显示开始菜单、任务栏、操作中心和标题栏的颜色">
         <Applicable>
@@ -1586,7 +1191,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -1608,7 +1212,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#使开始菜单、任务栏、操作中心透明">
         <Applicable>
           <OSVersion Compare="&gt;=">10.0</OSVersion>
@@ -1648,7 +1251,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#使任务栏更透明">
         <Applicable>
           <OSVersion Compare="&gt;=">10.0</OSVersion>
@@ -1674,7 +1276,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#优化非活动窗口标题栏颜色">
         <Applicable>
           <OSVersion>10.0</OSVersion>
@@ -1716,7 +1317,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="Combo" Name="#*桌面壁纸质量调整为">
         <Applicable>
           <OSVersion Compare="&gt;=">6.0</OSVersion>
@@ -1725,7 +1325,7 @@
           <Dropdown Name="#低质量（更快）">
             <Warning>#将导致桌面壁纸质量降低，影响视觉效果。</Warning>
             <Applicable>
-                <RegExist Key="HKEY_CURRENT_USER\Control Panel\Desktop" Value="JPEGImportQuality" Type="REG_DWORD" Data="96" />
+              <RegExist Key="HKEY_CURRENT_USER\Control Panel\Desktop" Value="JPEGImportQuality" Type="REG_DWORD" Data="96" />
             </Applicable>
             <Activate>
               <RegWrite Key="HKEY_CURRENT_USER\Control Panel\Desktop" Value="JPEGImportQuality" Type="REG_DWORD" Data="96" />
@@ -1754,7 +1354,6 @@
             </Activate>
           </Dropdown>
         </Current>
-
         <Default>
           <Dropdown Name="#低质量（更快）">
             <Warning>#将导致桌面壁纸质量降低，影响视觉效果。</Warning>
@@ -1790,7 +1389,6 @@
         </Default>
       </Item>
     </Group>
-
     <Group Name="#安全相关设置">
       
         
@@ -2000,7 +1598,6 @@
         
       
     </Group>
-
     <Group Name="#开始菜单以及Windows体验">
 
       
@@ -2492,7 +2089,6 @@
       
 
     </Group>
-    
     <Group Name="#Explorer">
       <Item Type="CheckBox" Name="#打开资源管理器时显示此电脑">
         <Applicable>
@@ -2539,7 +2135,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#显示所有文件扩展名">
         <Current>
           <State>
@@ -2560,7 +2155,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -2579,7 +2173,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#显示所有隐藏文件">
         <Current>
           <State>
@@ -2603,7 +2196,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -2625,7 +2217,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#隐藏快捷方式小箭头">
         <System>
           <State>
@@ -2646,7 +2237,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#隐藏可执行文件小盾牌">
         <System>
           <State>
@@ -2669,7 +2259,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#隐藏 NTFS 蓝色双箭头压缩标识">
         <Applicable>
           <OSVersion Compare="&gt;=">10.0</OSVersion>
@@ -2695,35 +2284,33 @@
           </False>
         </System>
       </Item>
-      
-      <Item Type="CheckBox" Name="#shift 右击时显示在此处打开命令窗口"> 
-        <Applicable> 
-          <OSVersion Compare="&gt;=">10.0.15063.0</OSVersion> 
-        </Applicable> 
-        <System> 
-          <State> 
-            <Applicable> 
-              <And> 
-                <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shell\cmd" Value="ShowBasedOnVelocityId" Type="REG_DWORD" />  
-                <RegExist Key="HKEY_CLASSES_ROOT\Directory\shell\cmd" Value="ShowBasedOnVelocityId" Type="REG_DWORD" /> 
-              </And> 
-            </Applicable> 
-          </State>  
-          <True> 
-            <Activate> 
-              <RegMove Key="HKEY_CLASSES_ROOT\Directory\shell\cmd" NewKey="HKEY_CLASSES_ROOT\Directory\shell\cmd" Value="HideBasedOnVelocityId" NewValue="ShowBasedOnVelocityId" />  
-              <RegMove Key="HKEY_CLASSES_ROOT\Directory\Background\shell\cmd" NewKey="HKEY_CLASSES_ROOT\Directory\Background\shell\cmd" Value="HideBasedOnVelocityId" NewValue="ShowBasedOnVelocityId" /> 
-            </Activate> 
-          </True>  
-          <False> 
-            <Activate> 
-              <RegMove Key="HKEY_CLASSES_ROOT\Directory\shell\cmd" NewKey="HKEY_CLASSES_ROOT\Directory\shell\cmd" Value="ShowBasedOnVelocityId" NewValue="HideBasedOnVelocityId" />  
-              <RegMove Key="HKEY_CLASSES_ROOT\Directory\Background\shell\cmd" NewKey="HKEY_CLASSES_ROOT\Directory\Background\shell\cmd" Value="ShowBasedOnVelocityId" NewValue="HideBasedOnVelocityId" /> 
-            </Activate> 
-          </False> 
-        </System> 
-      </Item> 
-      
+      <Item Type="CheckBox" Name="#shift 右击时显示在此处打开命令窗口">
+        <Applicable>
+          <OSVersion Compare="&gt;=">10.0.15063.0</OSVersion>
+        </Applicable>
+        <System>
+          <State>
+            <Applicable>
+              <And>
+                <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shell\cmd" Value="ShowBasedOnVelocityId" Type="REG_DWORD" />
+                <RegExist Key="HKEY_CLASSES_ROOT\Directory\shell\cmd" Value="ShowBasedOnVelocityId" Type="REG_DWORD" />
+              </And>
+            </Applicable>
+          </State>
+          <True>
+            <Activate>
+              <RegMove Key="HKEY_CLASSES_ROOT\Directory\shell\cmd" NewKey="HKEY_CLASSES_ROOT\Directory\shell\cmd" Value="HideBasedOnVelocityId" NewValue="ShowBasedOnVelocityId" />
+              <RegMove Key="HKEY_CLASSES_ROOT\Directory\Background\shell\cmd" NewKey="HKEY_CLASSES_ROOT\Directory\Background\shell\cmd" Value="HideBasedOnVelocityId" NewValue="ShowBasedOnVelocityId" />
+            </Activate>
+          </True>
+          <False>
+            <Activate>
+              <RegMove Key="HKEY_CLASSES_ROOT\Directory\shell\cmd" NewKey="HKEY_CLASSES_ROOT\Directory\shell\cmd" Value="ShowBasedOnVelocityId" NewValue="HideBasedOnVelocityId" />
+              <RegMove Key="HKEY_CLASSES_ROOT\Directory\Background\shell\cmd" NewKey="HKEY_CLASSES_ROOT\Directory\Background\shell\cmd" Value="ShowBasedOnVelocityId" NewValue="HideBasedOnVelocityId" />
+            </Activate>
+          </False>
+        </System>
+      </Item>
       <Item Type="CheckBox" Name="#创建快捷方式时不添&quot;快捷方式&quot;文字">
         <Current>
           <State>
@@ -2760,7 +2347,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#隐藏此电脑中视频、图片、文档、下载、音乐、桌面六个文件夹">
         <Applicable>
           <OSVersion>6.3</OSVersion>
@@ -2782,7 +2368,6 @@
                   <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{A0953C92-50DC-43bf-BE83-3742FED03C9C}" />
                   <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}" />
                   <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}" />
-
                   <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{1CF1260C-4DD0-4ebb-811F-33C572699FDE}" Wow64="True" />
                   <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{374DE290-123F-4565-9164-39C4925E467B}" Wow64="True" />
                   <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}" Wow64="True" />
@@ -2801,7 +2386,6 @@
               <RegDelete Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{A0953C92-50DC-43bf-BE83-3742FED03C9C}" SkipError="2" />
               <RegDelete Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}" SkipError="2" />
               <RegDelete Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}" SkipError="2" />
-
               <RegDelete Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{1CF1260C-4DD0-4ebb-811F-33C572699FDE}" Wow64="True" SkipError="2" />
               <RegDelete Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{374DE290-123F-4565-9164-39C4925E467B}" Wow64="True" SkipError="2" />
               <RegDelete Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}" Wow64="True" SkipError="2" />
@@ -2819,7 +2403,6 @@
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{A0953C92-50DC-43bf-BE83-3742FED03C9C}" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{A8CDFF1C-4878-43be-B5FD-F8091C1C60D0}" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}" />
-
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{1CF1260C-4DD0-4ebb-811F-33C572699FDE}" Wow64="True" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{374DE290-123F-4565-9164-39C4925E467B}" Wow64="True" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\MyComputer\NameSpace\{3ADD1653-EB32-4cb0-BBD7-DFA0ABB5ACCA}" Wow64="True" />
@@ -2831,25 +2414,16 @@
           </False>
         </System>
       </Item>
-      
       <Item Type="CheckBox" Name="#隐藏此电脑中视频、图片、文档、下载、音乐、桌面六个文件夹">
         <Applicable>
           <OSVersion>10.0</OSVersion>
-          
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{7d83ee9b-2244-4e70-b1f5-5393042af1e4}" />
-          
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}" />
-          
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{f42ee2d3-909f-4907-8871-4c22fc0bf756}" />
-          
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{0ddd015d-b06c-45d5-8c4c-f59713854639}" />
-          
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{35286a68-3c57-41a1-bbb1-0eae73d76c95}" />
-          
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{a0c69a99-21c8-4671-8703-7934162fcf1d}" />
-
           <Not>
-            
             <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{31C0DD25-9439-4F12-BF41-7FF4EDA38722}" />
           </Not>
         </Applicable>
@@ -2862,14 +2436,12 @@
               <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{0ddd015d-b06c-45d5-8c4c-f59713854639}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
               <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{35286a68-3c57-41a1-bbb1-0eae73d76c95}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
               <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{a0c69a99-21c8-4671-8703-7934162fcf1d}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
-
               <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{7d83ee9b-2244-4e70-b1f5-5393042af1e4}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
               <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
               <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{f42ee2d3-909f-4907-8871-4c22fc0bf756}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
               <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{0ddd015d-b06c-45d5-8c4c-f59713854639}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
               <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{35286a68-3c57-41a1-bbb1-0eae73d76c95}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
               <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{a0c69a99-21c8-4671-8703-7934162fcf1d}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
-
             </Applicable>
           </State>
           <True>
@@ -2880,7 +2452,6 @@
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{0ddd015d-b06c-45d5-8c4c-f59713854639}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{35286a68-3c57-41a1-bbb1-0eae73d76c95}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{a0c69a99-21c8-4671-8703-7934162fcf1d}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
-
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{7d83ee9b-2244-4e70-b1f5-5393042af1e4}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{f42ee2d3-909f-4907-8871-4c22fc0bf756}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
@@ -2898,7 +2469,6 @@
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{0ddd015d-b06c-45d5-8c4c-f59713854639}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Show" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{35286a68-3c57-41a1-bbb1-0eae73d76c95}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Show" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{a0c69a99-21c8-4671-8703-7934162fcf1d}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Show" />
-
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{7d83ee9b-2244-4e70-b1f5-5393042af1e4}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Show" Wow64="True" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Show" Wow64="True" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{f42ee2d3-909f-4907-8871-4c22fc0bf756}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Show" Wow64="True" />
@@ -2910,23 +2480,15 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#隐藏此电脑中视频、图片、文档、下载、音乐、桌面、3D 对象七个文件夹">
         <Applicable>
           <OSVersion>10.0</OSVersion>
-          
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{7d83ee9b-2244-4e70-b1f5-5393042af1e4}" />
-          
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}" />
-          
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{f42ee2d3-909f-4907-8871-4c22fc0bf756}" />
-          
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{0ddd015d-b06c-45d5-8c4c-f59713854639}" />
-          
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{35286a68-3c57-41a1-bbb1-0eae73d76c95}" />
-          
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{a0c69a99-21c8-4671-8703-7934162fcf1d}" />
-          
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{31C0DD25-9439-4F12-BF41-7FF4EDA38722}" />
         </Applicable>
         <System>
@@ -2939,7 +2501,6 @@
               <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{35286a68-3c57-41a1-bbb1-0eae73d76c95}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
               <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{a0c69a99-21c8-4671-8703-7934162fcf1d}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
               <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{31C0DD25-9439-4F12-BF41-7FF4EDA38722}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
-
               <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{7d83ee9b-2244-4e70-b1f5-5393042af1e4}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
               <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
               <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{f42ee2d3-909f-4907-8871-4c22fc0bf756}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
@@ -2958,7 +2519,6 @@
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{35286a68-3c57-41a1-bbb1-0eae73d76c95}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{a0c69a99-21c8-4671-8703-7934162fcf1d}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{31C0DD25-9439-4F12-BF41-7FF4EDA38722}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" />
-
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{7d83ee9b-2244-4e70-b1f5-5393042af1e4}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{f42ee2d3-909f-4907-8871-4c22fc0bf756}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
@@ -2966,7 +2526,6 @@
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{35286a68-3c57-41a1-bbb1-0eae73d76c95}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{a0c69a99-21c8-4671-8703-7934162fcf1d}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{31C0DD25-9439-4F12-BF41-7FF4EDA38722}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Hide" Wow64="True" />
-
               <ExplorerNotify Type="Custom" msg="111" wParam="#A220" Explorer="True" />
             </Activate>
           </True>
@@ -2979,7 +2538,6 @@
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{35286a68-3c57-41a1-bbb1-0eae73d76c95}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Show" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{a0c69a99-21c8-4671-8703-7934162fcf1d}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Show" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{31C0DD25-9439-4F12-BF41-7FF4EDA38722}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Show" />
-
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{7d83ee9b-2244-4e70-b1f5-5393042af1e4}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Show" Wow64="True" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Show" Wow64="True" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{f42ee2d3-909f-4907-8871-4c22fc0bf756}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Show" Wow64="True" />
@@ -2987,13 +2545,11 @@
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{35286a68-3c57-41a1-bbb1-0eae73d76c95}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Show" Wow64="True" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{a0c69a99-21c8-4671-8703-7934162fcf1d}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Show" Wow64="True" />
               <RegWrite Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FolderDescriptions\{31C0DD25-9439-4F12-BF41-7FF4EDA38722}\PropertyBag" Value="ThisPCPolicy" Type="REG_SZ" Data="Show" Wow64="True" />
-
               <ExplorerNotify Type="Custom" msg="111" wParam="#A220" Explorer="True" />
             </Activate>
           </False>
         </System>
       </Item>
-      
       <Item Type="CheckBox" Name="#*隐藏桌面右下角教育版水印">
         <Applicable>
           <OSVersion>10.0</OSVersion>
@@ -3019,7 +2575,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -3038,7 +2593,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#收起资源管理器功能区">
         <Applicable>
           <OSVersion Compare="&gt;=">6.2</OSVersion>
@@ -3090,7 +2644,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#禁止自动播放">
         <Current>
           <State>
@@ -3111,7 +2664,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -3130,7 +2682,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#在单独的进程中打开文件夹窗口">
         <Current>
           <State>
@@ -3149,7 +2700,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -3168,7 +2718,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#始终显示菜单栏">
         <Applicable>
           <OSVersion Compare="&lt;=">6.1</OSVersion>
@@ -3192,7 +2741,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -3211,7 +2759,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#资源管理器窗口最小化时显示完整路径">
         <Current>
           <State>
@@ -3230,7 +2777,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -3249,7 +2795,6 @@
           </False>
         </Default>
       </Item>
-      
       <Item Type="CheckBox" Name="#关闭视频文件预览，提高资源管理器响应速度">
         <Applicable>
           <Or>
@@ -3265,7 +2810,6 @@
             <RegExist Key="HKEY_CLASSES_ROOT\.mpeg\ShellEx" />
             <RegExist Key="HKEY_CLASSES_ROOT\.rmvb\ShellEx" />
             <RegExist Key="HKEY_CLASSES_ROOT\.mov\ShellEx" />
-            
             <RegExist Key="HKEY_CLASSES_ROOT\.MP4\-ShellEx" />
             <RegExist Key="HKEY_CLASSES_ROOT\.3gp\-ShellEx" />
             <RegExist Key="HKEY_CLASSES_ROOT\.m4v\-ShellEx" />
@@ -3335,14 +2879,12 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#关闭音乐文件图片预览，提高资源管理器响应速度">
         <Applicable>
           <Or>
             <RegExist Key="HKEY_CLASSES_ROOT\.ape\ShellEx" />
             <RegExist Key="HKEY_CLASSES_ROOT\.mp3\ShellEx" />
             <RegExist Key="HKEY_CLASSES_ROOT\.flac\ShellEx" />
-
             <RegExist Key="HKEY_CLASSES_ROOT\.ape\-ShellEx" />
             <RegExist Key="HKEY_CLASSES_ROOT\.mp3\-ShellEx" />
             <RegExist Key="HKEY_CLASSES_ROOT\.flac\-ShellEx" />
@@ -3376,7 +2918,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#快速访问不显示常用文件夹">
         <Applicable>
           <OSVersion Compare="&gt;=">10.0</OSVersion>
@@ -3400,7 +2941,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -3419,7 +2959,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#快速访问不显示最近使用的文件">
         <Applicable>
           <OSVersion Compare="&gt;=">10.0</OSVersion>
@@ -3443,7 +2982,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -3462,7 +3000,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#将语言栏隐藏到任务栏">
         <Current>
           <State>
@@ -3483,7 +3020,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -3504,7 +3040,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#隐藏语言栏上的帮助按钮">
         <Current>
           <State>
@@ -3523,7 +3058,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -3542,9 +3076,7 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用 Win11 加入的新右键菜单，默认显示更多选项">
-      
         <Applicable>
           <OSVersion Compare="&gt;=">10.0.22000</OSVersion>
         </Applicable>
@@ -3583,9 +3115,7 @@
           </False>
         </Default>
       </Item>
-
     </Group>
-
     <Group Name="#Windows 7体验">
       <Applicable>
         <OSVersion Compare="&gt;=">10.0</OSVersion>
@@ -3620,7 +3150,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#将桌面右键菜单“个性化”调整为 Windows 7 模式">
         <Applicable>
           <OSVersion Compare="&lt;=">10.0.14393</OSVersion>
@@ -3649,7 +3178,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#将“音量调节”调整为 Windows 7 模式">
         <System>
           <State>
@@ -3669,7 +3197,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#将“右键菜单”调整为 Windows 7 模式">
         <Applicable>
           <OSVersion Compare="&gt;=">10.0.14393</OSVersion>
@@ -3693,7 +3220,6 @@
         </System>
       </Item>
     </Group>
-    
     <Group Name="#桌面图标管理">
       <Item Type="Combo" Name="#在桌面显示我的电脑">
         <Current>
@@ -3778,7 +3304,6 @@
           </Dropdown>
         </System>
       </Item>
-
       <Item Type="Combo" Name="#在桌面显示回收站">
         <Current>
           <Dropdown Name="#跟随系统">
@@ -3862,7 +3387,6 @@
           </Dropdown>
         </System>
       </Item>
-
       <Item Type="Combo" Name="#在桌面显示控制面板">
         <Current>
           <Dropdown Name="#跟随系统">
@@ -3946,7 +3470,6 @@
           </Dropdown>
         </System>
       </Item>
-
       <Item Type="Combo" Name="#在桌面显示用户文件夹">
         <Current>
           <Dropdown Name="#跟随系统">
@@ -4030,7 +3553,6 @@
           </Dropdown>
         </System>
       </Item>
-
       <Item Type="Combo" Name="#在桌面显示网络">
         <Current>
           <Dropdown Name="#跟随系统">
@@ -4114,7 +3636,6 @@
           </Dropdown>
         </System>
       </Item>
-
       <Item Type="Combo" Name="#在桌面显示库">
         <Current>
           <Dropdown Name="#跟随系统">
@@ -4199,7 +3720,6 @@
         </System>
       </Item>
     </Group>
-    
     <Group Name="#资源管理器导航窗口图标管理">
       <Item Type="CheckBox" Name="#隐藏资源管理器导航窗口中的库">
         <Applicable>
@@ -4228,7 +3748,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#隐藏资源管理器导航窗口中的收藏夹">
         <Applicable>
           <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{323CA680-C24D-4099-B94D-446DD2D7249E}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
@@ -4256,7 +3775,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#隐藏资源管理器导航窗口中的家庭组">
         <Applicable>
           <FileExist FilePath="%SystemRoot%\System32\provsvc.dll" />
@@ -4285,7 +3803,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#隐藏资源管理器导航窗口中的网络">
         <Applicable>
           <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
@@ -4313,7 +3830,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#隐藏资源管理器导航窗口中的可移动设备">
         <Applicable>
           <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{F5FB2C77-0E2F-4A16-A381-3E560C68BC83}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
@@ -4341,7 +3857,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#隐藏资源管理器导航窗口中的 OneDrive">
         <Applicable>
           <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
@@ -4369,7 +3884,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#隐藏资源管理器导航窗口中的快速访问">
         <Applicable>
           <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{679f85cb-0220-4080-b29b-5540cc05aab6}\ShellFolder" Value="Attributes" Type="REG_DWORD" />
@@ -4400,7 +3914,6 @@
         </System>
       </Item>
     </Group>
-
     <Group Name="#右键菜单管理 - 禁用不需要的菜单提高响应速度">
       <Item Type="CheckBox" Name="#禁用桌面的英特尔集显右键菜单">
         <Applicable>
@@ -4408,7 +3921,6 @@
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\ShellEx\ContextMenuHandlers\igfxDTCM" />
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\ShellEx\ContextMenuHandlers\igfxOSP" />
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\ShellEx\ContextMenuHandlers\igfxcui" />
-            
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\ShellEx\-ContextMenuHandlers\igfxDTCM" />
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\ShellEx\-ContextMenuHandlers\igfxOSP" />
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\ShellEx\-ContextMenuHandlers\igfxcui" />
@@ -4442,7 +3954,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用可执行文件的“兼容性疑难解答”右键菜单">
         <Applicable>
           <Or>
@@ -4451,7 +3962,6 @@
             <RegExist Key="HKEY_CLASSES_ROOT\lnkfile\shellex\ContextMenuHandlers\Compatibility" />
             <RegExist Key="HKEY_CLASSES_ROOT\batfile\ShellEx\ContextMenuHandlers\Compatibility" />
             <RegExist Key="HKEY_CLASSES_ROOT\cmdfile\ShellEx\ContextMenuHandlers\Compatibility" />
-            
             <RegExist Key="HKEY_CLASSES_ROOT\exefile\shellex\-ContextMenuHandlers\Compatibility" />
             <RegExist Key="HKEY_CLASSES_ROOT\Msi.Package\ShellEx\-ContextMenuHandlers\Compatibility" />
             <RegExist Key="HKEY_CLASSES_ROOT\lnkfile\shellex\-ContextMenuHandlers\Compatibility" />
@@ -4493,14 +4003,12 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用文件、文件夹以及磁盘的“使用 Windows Defender 扫描”右键菜单">
         <Applicable>
           <Or>
             <RegExist Key="HKEY_CLASSES_ROOT\Drive\ShellEx\ContextMenuHandlers\EPP" />
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\ShellEx\ContextMenuHandlers\EPP" />
             <RegExist Key="HKEY_CLASSES_ROOT\*\ShellEx\ContextMenuHandlers\EPP" />
-
             <RegExist Key="HKEY_CLASSES_ROOT\Drive\ShellEx\-ContextMenuHandlers\EPP" />
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\ShellEx\-ContextMenuHandlers\EPP" />
             <RegExist Key="HKEY_CLASSES_ROOT\*\ShellEx\-ContextMenuHandlers\EPP" />
@@ -4534,13 +4042,11 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用磁盘的“启用 Bitlocker”右键菜单">
         <Applicable>
           <Or>
             <RegExist Key="HKEY_CLASSES_ROOT\Drive\shell\encrypt-bde" />
             <RegExist Key="HKEY_CLASSES_ROOT\Drive\shell\encrypt-bde-elev" />
-
             <RegExist Key="HKEY_CLASSES_ROOT\Drive\-shell\encrypt-bde" />
             <RegExist Key="HKEY_CLASSES_ROOT\Drive\-shell\encrypt-bde-elev" />
           </Or>
@@ -4570,7 +4076,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用磁盘的“以便携式方式打开”右键菜单">
         <Applicable>
           <Or>
@@ -4598,7 +4103,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用磁盘的“复制磁盘”右键菜单">
         <Applicable>
           <Or>
@@ -4626,7 +4130,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用新建的“联系人”右键菜单">
         <Applicable>
           <Or>
@@ -4654,14 +4157,12 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用新建、文件以及文件夹的“公文包”右键菜单">
         <Applicable>
           <Or>
             <RegExist Key="HKEY_CLASSES_ROOT\Briefcase\ShellNew" />
             <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\ContextMenuHandlers\BriefcaseMenu" />
             <RegExist Key="HKEY_CLASSES_ROOT\Folder\ShellEx\ContextMenuHandlers\BriefcaseMenu" />
-            
             <RegExist Key="HKEY_CLASSES_ROOT\Briefcase\-ShellNew" />
             <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\-ContextMenuHandlers\BriefcaseMenu" />
             <RegExist Key="HKEY_CLASSES_ROOT\Folder\ShellEx\-ContextMenuHandlers\BriefcaseMenu" />
@@ -4695,7 +4196,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用新建“ZIP/RAR 文件”右键菜单">
         <Applicable>
           <Or>
@@ -4730,7 +4230,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用文件、磁盘以及属性的“还原以前版本”右键菜单">
         <Applicable>
           <Or>
@@ -4744,7 +4243,6 @@
             <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\PropertySheetHandlers\{596AB062-B4D2-4215-9F74-E9109B0A8153}" />
             <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{450D8FBA-AD25-11D0-98A8-0800361B1103}\shellex\ContextMenuHandlers\{596AB062-B4D2-4215-9F74-E9109B0A8153}" Wow64="True" />
             <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{450D8FBA-AD25-11D0-98A8-0800361B1103}\shellex\PropertySheetHandlers\{596AB062-B4D2-4215-9F74-E9109B0A8153}" Wow64="True" />
-
             <RegExist Key="HKEY_CLASSES_ROOT\AllFilesystemObjects\shellex\-ContextMenuHandlers\{596AB062-B4D2-4215-9F74-E9109B0A8153}" />
             <RegExist Key="HKEY_CLASSES_ROOT\AllFilesystemObjects\shellex\-PropertySheetHandlers\{596AB062-B4D2-4215-9F74-E9109B0A8153}" />
             <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{450D8FBA-AD25-11D0-98A8-0800361B1103}\shellex\-ContextMenuHandlers\{596AB062-B4D2-4215-9F74-E9109B0A8153}" />
@@ -4806,13 +4304,11 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用桌面的“小工具”右键菜单">
         <Applicable>
           <Or>
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\ContextMenuHandlers\Gadgets" />
             <RegExist Key="HKEY_CLASSES_ROOT\DesktopBackground\Shell\Gadgets" />
-            
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\-ContextMenuHandlers\Gadgets" />
             <RegExist Key="HKEY_CLASSES_ROOT\DesktopBackground\-Shell\Gadgets" />
           </Or>
@@ -4840,7 +4336,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用文件、文件夹、桌面以及所有对象的“共享文件夹同步”右键菜单">
         <Applicable>
           <Or>
@@ -4849,7 +4344,6 @@
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
             <RegExist Key="HKEY_CLASSES_ROOT\Folder\ShellEx\ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
             <RegExist Key="HKEY_CLASSES_ROOT\AllFilesystemObjects\shellex\ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
-
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\-ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
             <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\-ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\-ContextMenuHandlers\XXX Groove GFS Context Menu Handler XXX" />
@@ -4891,7 +4385,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用磁盘的“刻录到光盘”右键菜单">
         <Applicable>
           <Or>
@@ -4919,7 +4412,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用所有对象的“共享”右键菜单">
         <Applicable>
           <Or>
@@ -4947,7 +4439,6 @@
           </False>
         </System>
       </Item>
-      
       <Item Type="CheckBox" Name="#禁用文件、目录、桌面、磁盘以及库的“共享”右键菜单">
         <Applicable>
           <Not>
@@ -4959,7 +4450,6 @@
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\ContextMenuHandlers\Sharing" />
             <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\ContextMenuHandlers\Sharing" />
             <RegExist Key="HKEY_CLASSES_ROOT\LibraryFolder\background\shellex\ContextMenuHandlers\Sharing" />
-
             <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\-ContextMenuHandlers\Sharing" />
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\-ContextMenuHandlers\Sharing" />
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\-ContextMenuHandlers\Sharing" />
@@ -5001,7 +4491,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用文件、目录、桌面、磁盘以及库的“授予访问权限”右键菜单">
         <Applicable>
           <RegExist Key="HKEY_CLASSES_ROOT\CLSID\{e2bf9676-5f8f-435c-97eb-11607a5bedf7}" />
@@ -5011,7 +4500,6 @@
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\ContextMenuHandlers\Sharing" />
             <RegExist Key="HKEY_CLASSES_ROOT\Drive\shellex\ContextMenuHandlers\Sharing" />
             <RegExist Key="HKEY_CLASSES_ROOT\LibraryFolder\background\shellex\ContextMenuHandlers\Sharing" />
-
             <RegExist Key="HKEY_CLASSES_ROOT\*\shellex\-ContextMenuHandlers\Sharing" />
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\-ContextMenuHandlers\Sharing" />
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\Background\shellex\-ContextMenuHandlers\Sharing" />
@@ -5053,14 +4541,12 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用目录、文件夹、所有对象、的“始终脱机可用”右键菜单">
         <Applicable>
           <Or>
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\ContextMenuHandlers\Offline Files" />
             <RegExist Key="HKEY_CLASSES_ROOT\Folder\ShellEx\ContextMenuHandlers\Offline Files" />
             <RegExist Key="HKEY_CLASSES_ROOT\AllFilesystemObjects\shellex\ContextMenuHandlers\{474C98EE-CF3D-41f5-80E3-4AAB0AB04301}" />
-
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\-ContextMenuHandlers\Offline Files" />
             <RegExist Key="HKEY_CLASSES_ROOT\Folder\ShellEx\-ContextMenuHandlers\Offline Files" />
             <RegExist Key="HKEY_CLASSES_ROOT\AllFilesystemObjects\shellex\-ContextMenuHandlers\{474C98EE-CF3D-41f5-80E3-4AAB0AB04301}" />
@@ -5089,11 +4575,11 @@
             <Activate>
               <RegMove NewKey="HKEY_CLASSES_ROOT\Directory\shellex\ContextMenuHandlers\Offline Files" Key="HKEY_CLASSES_ROOT\Directory\shellex\-ContextMenuHandlers\Offline Files" SkipError="2" />
               <RegMove NewKey="HKEY_CLASSES_ROOT\Folder\ShellEx\ContextMenuHandlers\Offline Files" Key="HKEY_CLASSES_ROOT\Folder\ShellEx\-ContextMenuHandlers\Offline Files" SkipError="2" />
-              <RegMove NewKey="HKEY_CLASSES_ROOT\AllFilesystemObjects\shellex\ContextMenuHandlers\{474C98EE-CF3D-41f5-80E3-4AAB0AB04301}" Key="HKEY_CLASSES_ROOT\AllFilesystemObjects\shellex\-ContextMenuHandlers\{474C98EE-CF3D-41f5-80E3-4AAB0AB04301}" SkipError="2" />            </Activate>
+              <RegMove NewKey="HKEY_CLASSES_ROOT\AllFilesystemObjects\shellex\ContextMenuHandlers\{474C98EE-CF3D-41f5-80E3-4AAB0AB04301}" Key="HKEY_CLASSES_ROOT\AllFilesystemObjects\shellex\-ContextMenuHandlers\{474C98EE-CF3D-41f5-80E3-4AAB0AB04301}" SkipError="2" />
+            </Activate>
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用文件夹的“固定到快速访问”右键菜单">
         <Applicable>
           <Or>
@@ -5121,7 +4607,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用文件的“OneDrive 文件同步”右键菜单">
         <Applicable>
           <Or>
@@ -5149,7 +4634,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用文件、目录、桌面、所有对象的“工作文件夹”右键菜单">
         <Applicable>
           <Or>
@@ -5157,7 +4641,6 @@
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\shellex\ContextMenuHandlers\WorkFolders" />
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\background\shellex\ContextMenuHandlers\WorkFolders" />
             <RegExist Key="HKEY_CLASSES_ROOT\AllFilesystemObjects\shell\LaunchWorkfoldersControl" />
-
             <RegExist Key="HKEY_CLASSES_ROOT\*\-shellex\ContextMenuHandlers\WorkFolders" />
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\-shellex\ContextMenuHandlers\WorkFolders" />
             <RegExist Key="HKEY_CLASSES_ROOT\Directory\background\-shellex\ContextMenuHandlers\WorkFolders" />
@@ -5195,14 +4678,12 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用文件的“View 3D”右键菜单">
         <Applicable>
           <Or>
             <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.bmp\Shell\T3D Print" />
             <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.jpg\Shell\T3D Print" />
             <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.png\Shell\T3D Print" />
-
             <RegExist Key="HKEY_CLASSES_ROOT\DismRegBackup\SystemFileAssociations\.bmp\Shell\T3D Print" />
             <RegExist Key="HKEY_CLASSES_ROOT\DismRegBackup\SystemFileAssociations\.jpg\Shell\T3D Print" />
             <RegExist Key="HKEY_CLASSES_ROOT\DismRegBackup\SystemFileAssociations\.png\Shell\T3D Print" />
@@ -5236,7 +4717,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用文件的“画图 3D”右键菜单">
         <Applicable>
           <Or>
@@ -5251,7 +4731,6 @@
             <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.fbx\Shell\3D Edit" />
             <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.bmp\Shell\3D Edit" />
             <RegExist Key="HKEY_CLASSES_ROOT\SystemFileAssociations\.3mf\Shell\3D Edit" />
-
             <RegExist Key="HKEY_CLASSES_ROOT\DismRegBackup\SystemFileAssociations\.tiff\Shell\3D Edit" />
             <RegExist Key="HKEY_CLASSES_ROOT\DismRegBackup\SystemFileAssociations\.tif\Shell\3D Edit" />
             <RegExist Key="HKEY_CLASSES_ROOT\DismRegBackup\SystemFileAssociations\.png\Shell\3D Edit" />
@@ -5317,7 +4796,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用文件夹的“包含到库中”右键菜单">
         <Applicable>
           <Or>
@@ -5345,7 +4823,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁用桌面的“NVIDIA 控制面板”右键菜单">
         <Applicable>
           <Or>
@@ -5374,7 +4851,6 @@
         </System>
       </Item>
     </Group>
-
     <Group Name="#Microsoft Edge">
       
         10.0
@@ -5425,8 +4901,7 @@
         
       
     </Group>
-    
-    <Group Name="Internet Explorer">      
+    <Group Name="Internet Explorer">
       <Item Type="CheckBox" Name="#关闭多个选项卡时不发出警告">
         <Current>
           <State>
@@ -5463,7 +4938,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#当创建新选项卡时，始终切换到新选项卡">
         <Current>
           <State>
@@ -5500,7 +4974,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#其他程序从当前窗口的新选项卡打开连接">
         <Current>
           <State>
@@ -5537,7 +5010,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#以兼容性视图中显示所有网站">
         <Current>
           <State>
@@ -5574,7 +5046,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#启用表单的自动完成功能">
         <Current>
           <State>
@@ -5611,7 +5082,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#关闭建议的网站">
         <Current>
           <State>
@@ -5648,7 +5118,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#跳过 IE 首次运行自定义设置">
         <Current>
           <State>
@@ -5697,12 +5166,10 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#不保存附件的区域信息">
         <Applicable>
           <OSVersion Compare="&gt;">6.0</OSVersion>
         </Applicable>
-
         <Current>
           <State>
             <Applicable>
@@ -5720,7 +5187,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -5739,12 +5205,10 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#启用增强保护模式">
         <Applicable>
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Main" Value="Isolation" Type="REG_SZ" />
         </Applicable>
-
         <Current>
           <State>
             <Applicable>
@@ -5762,7 +5226,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -5781,13 +5244,11 @@
           </False>
         </Default>
       </Item>
-      
       <Item Type="CheckBox" Name="#针对增强保护模式启用 64 位进程">
         <Applicable>
           <Arch>9</Arch>
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Main" Value="Isolation64Bit" Type="REG_DWORD" />
         </Applicable>
-
         <Current>
           <State>
             <Applicable>
@@ -5805,7 +5266,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -5824,7 +5284,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#锁定 Internet Explorer 工具栏">
         <Current>
           <State>
@@ -5843,7 +5302,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -5862,7 +5320,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#将同时可用下载数目调整到 10">
         <Current>
           <State>
@@ -5884,7 +5341,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -5906,7 +5362,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#遇到弹出窗口时始终在新选项卡中打开弹出窗口">
         <Current>
           <State>
@@ -5925,7 +5380,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -5944,7 +5398,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#关闭自动更新">
         <Current>
           <State>
@@ -5963,7 +5416,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -5982,7 +5434,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#隐藏 Internet Explorer 右上角的笑脸反馈按钮">
         <Applicable>
           <OSVersion Compare="&gt;=">10.0</OSVersion>
@@ -6004,7 +5455,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -6024,7 +5474,6 @@
         </Default>
       </Item>
     </Group>
-    
     <Group Name="#微软拼音输入法">
       <Applicable>
         <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\InputMethod\Chs" />
@@ -6033,7 +5482,6 @@
         <Applicable>
           <OSVersion Compare="&gt;=">6.4</OSVersion>
         </Applicable>
-        
         <Current>
           <State>
             <Applicable>
@@ -6051,7 +5499,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -6070,7 +5517,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#关闭微软拼音云计算">
         <Current>
           <State>
@@ -6089,7 +5535,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -6108,7 +5553,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#开启模糊音">
         <Current>
           <State>
@@ -6127,7 +5571,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -6147,12 +5590,10 @@
         </Default>
       </Item>
     </Group>
-
     <Group Name="#微软注音输入法">
       <Applicable>
         <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\IME\15.0\IMETC" />
       </Applicable>
-
       <Item Type="Combo" Name="#默认输入模式：">
         <Applicable>
           <RegExist Key="HKEY_CURRENT_USER\Software\Microsoft\IME\15.0\IMETC" />
@@ -6177,7 +5618,6 @@
         </Current>
       </Item>
     </Group>
-    
     <Group Name="Windows Update">
       <Item Type="CheckBox" Name="#自动安装无需重启的更新">
         <System>
@@ -6198,7 +5638,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#更新挂起时如果有用户登录不自动重启计算机">
         <System>
           <State>
@@ -6218,7 +5657,6 @@
           </False>
         </System>
       </Item>
-      
       <Item Type="CheckBox" Name="#Windows 更新不包括驱动程序">
         <Applicable>
           <OSVersion Compare="&gt;=">10.0.14328.1000</OSVersion>
@@ -6241,7 +5679,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#Windows 更新不包括恶意软件删除工具">
         <System>
           <State>
@@ -6261,7 +5698,6 @@
           </False>
         </System>
       </Item>
-      
       <Item Type="Combo" Name="#*将 Windows Update 自动更新调整为">
         <Applicable>
           <OSVersion Compare="&lt;">6.4</OSVersion>
@@ -6313,7 +5749,6 @@
           </Dropdown>
         </System>
       </Item>
-
       <Item Type="Combo" Name="#*将 Windows Update 自动更新调整为">
         <Applicable>
           <Or>
@@ -6365,7 +5800,6 @@
           </Dropdown>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#禁止自动更新到 Internet Explorer 9">
         <Applicable>
           <RegExist Key="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Internet Explorer" Value="svcVersion" Type="REG_SZ" Data="8." Compare="N==" />
@@ -6388,7 +5822,6 @@
           </False>
         </System>
       </Item>
-      
       <Item Type="CheckBox" Name="#禁止自动更新到 Internet Explorer 10">
         <Applicable>
           <Or>
@@ -6414,7 +5847,6 @@
           </False>
         </System>
       </Item>
-      
       <Item Type="CheckBox" Name="#禁止自动更新到 Internet Explorer 11">
         <Applicable>
           <Or>
@@ -6442,7 +5874,6 @@
         </System>
       </Item>
     </Group>
-
     <Group Name="#记事本">
       <Item Type="CheckBox" Name="#启用自动换行">
         <Current>
@@ -6462,7 +5893,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -6481,7 +5911,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#始终显示状态栏">
         <Current>
           <State>
@@ -6500,7 +5929,6 @@
             </Activate>
           </False>
         </Current>
-
         <Default>
           <State>
             <Applicable>
@@ -6520,7 +5948,6 @@
         </Default>
       </Item>
     </Group>
-
     <Group Name="#网络设置">
       <Item Type="CheckBox" Name="#*关闭默认共享">
         <System>
@@ -6544,7 +5971,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#*关闭防火墙">
         <System>
           <State>
@@ -6571,7 +5997,6 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#*关闭远程协助">
         <System>
           <State>
@@ -6591,13 +6016,11 @@
           </False>
         </System>
       </Item>
-
       <Item Type="CheckBox" Name="#*禁用 SMB1 网络协议">
         <Applicable>
-          
           <OSVersion Compare="&lt;=">6.1</OSVersion>
         </Applicable>
-       <System>
+        <System>
           <State>
             <Applicable>
               <RegExist Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters" Value="SMB1" Type="REG_DWORD" Data="0" />
@@ -6608,15 +6031,14 @@
               <RegWrite Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters" Value="SMB1" Type="REG_DWORD" Data="0" />
             </Activate>
           </True>
-         <False>
-           <Activate>
-             <RegWrite Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters" Value="SMB1" Type="REG_DWORD" Data="1" />
-           </Activate>
+          <False>
+            <Activate>
+              <RegWrite Key="HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters" Value="SMB1" Type="REG_DWORD" Data="1" />
+            </Activate>
           </False>
         </System>
       </Item>
     </Group>
-
     <Group Name="#服务优化">
       
         
@@ -6849,12 +6271,10 @@
         
       
     </Group>
-
     <Group Name="WinRAR">
       <Applicable>
         <RegExist Key="HKEY_LOCAL_MACHINE\Software\WinRAR" Wow64="All" />
       </Applicable>
-      
       <Item Type="CheckBox" Name="#锁定 WinRAR 工具栏">
         <Current>
           <State>
@@ -6891,7 +6311,6 @@
           </False>
         </Default>
       </Item>
-
       <Item Type="CheckBox" Name="#隐藏 WinRAR 在右键菜单中添加的&quot;压缩并 E-mail...&quot;">
         <Current>
           <State>
@@ -6935,7 +6354,6 @@
         </Default>
       </Item>
     </Group>
-
     <Group Name="Windows Media Player">
       <Item Type="CheckBox" Name="#不显示首次使用对话框">
         <System>
@@ -6957,7 +6375,6 @@
         </System>
       </Item>
     </Group>
-
     <Group Name="#Windows 照片查看器">
       <Item Type="CheckBox" Name="#启用 Windows 照片查看器">
         <Applicable>
@@ -7016,7 +6433,6 @@
         </System>
       </Item>
     </Group>
-    
     <Group Name="#其他">
       
         
@@ -7362,22 +6778,11 @@
     </Group>
   </SystemOptimization>
   <ESDDecryptKey>
-    
     <Key>BwIAAACkAABSU0EyAAgAAAEAAQD1uPI7ZDwMsPbQSyrXDZblLcBf9VNiOSYNOWsLhHkyqpipeo7uOdXrONjHU2MQLZyobpVyunYMUgmU8vaBRMJHyW+Dj0xJqb9urwYFfoExrVDQVpDOOy0kDG1cGus8utua9d64n4vwRwHM4Mtta7T4sQ/o1J9L4QYUQ9xvDc8sWSA2T47n0y3Sj4OCY0RQeQFMke6+3cdnsAYevx4wL8aRS9PKHa8ItyazQJLxmKpb8HnOJn2Ws2ycr4ClGAjT4mqaflEvZ93DWZrk2RyWos0y20NmQ7mAWrVMSSuuINExN5PcvmAuMmvU2N/sCyNa2jPlaQTjJtm0DKoADRfu+W66vTHTwyJ+P2vKQv7HtbsNZMXN0cnhxSnUlwB1C5vnYRkh3tQItJu3OR5EfbF1a3Skx9g6fhCFKbZyjNWZbVxmfn9GDYmeviJiVsp2c0Wf5qg7QT5MJZtzHFB4T+/fV9TQetBCW9LKctFclCjgrw0aaqxNUHaDBvsR/uOG7KchmsuZa7DXvCc4vo15ZSVrCD5kGYhv+PzRfT4ht8r8S/GxAaPi8gZZsQBl/iOEAdhnWwTYwyZvxgkWegQw+guYfdZzi8JZmcoFA/OTognIG2SHMBu5nM8RpBfP8MKjP7UatbGPRo5+lNx26nxiw84bLVFokSxf5JcwhMP4CTHtR7tp6jnOaVHM3ANZ/Pk9mDuo9UBoLKt6amieTK+X9fvszpLbKpp9GKlp8bb4mk96Tgs1YP4108X1fMOJNrawn67OGXhJ+MqpiPs0ORDi5ILTCdfsxb+DLuAAyp/fcWuPnZEdC/VGFL/3Ydj9yqLuk3JFvwpSVD8nI+gZdFYI/qpRV4Q5mWoqzEyzObSj4yt8Do1FL1xgDEvdSxOqmLOB9Mer1DLzzTaE3O1Is3yvPerXJN7gqgpQ69k7if1a6H23AAeEVknNj6rQof2rBrFvnkquf/4uq01jVpQqW6Pez70eYPOuLyVRrdg/X8fSrXHiWdS/df9J0jRjFleHqJy9OI7MMyUK0OTfg1ZxBc8aSEkYaZ/u5G8BKJvhhySgiQvf+j4oAuPibIvZQZ3NF90Bso9hYL8HsvPB2CiYrNzTBuIafLJ6GfHT0dxamSSzP6rW+x+LnbUersORYhx65WekmTQM1Nh8+rFRTgKLQZAS9nVnc9GZ/aZ0SIN5+wWCAFwmLcpReuEcfFBKfdnItS8426wuRKIxzC9YkrQnTQkVuOpc/IUAFoVxApqMIWZYmFFpFGm5MWUiUYlq/Pb2rEgRyYhlASYxjL4QqERC2Aq1Fi8LOQ/TfTbkqyWZQqpWVWurlnMYCf5q8B1k21JwsCYbk/waosnRvbysiCJxzk4XbQ6vBrWiDurLh1KCGeFz8XFmhoudbdAjPWyB6TgY3K9OEHmVeHRbpCosy0gCuac5N6HGAqK9H1UpqgVGOqiSFC/EyRDUSXg14d8w7CZvZEsuMgPz29LGgGx0u2pLsWTsC5XHzgqT8vfJqFHm8w+0+rf9CO70eNcrkzVqn0ubtYDPHcTzdw8=</Key>
-
-    
     <Key>BwIAAACkAABSU0EyAAgAAAEAAQCNWsKi2L/3i8l2s91yX0Ea4Z5x5i9ngwB2wITlxLgCUz22U60YGehF2NeH6htxHQsqI6WEVFnxjgR5TEkWJTDrZ9Ura1wAcugczD9uz0owxYF5p8oWEku3MK7qLCPAtX+4CEKCPuruHMSZe3ieZyC/odI/50B//PBM/HEBh5FM/rVteXMDEvuMozAHqQoz3p6iDekL/Dhqy9J5foP6ZUwdEGLj2AXI4Ae6ciXy/wmM5mCtCtNq8CFV+mFSFLWFZ2sazBQ8GyyehHkMrjGQ4EG5RSQWMySiGagaWbzvZ37LR2+qqdwxOzGwQlsBRfCfmtfFnajqLZnab8A1HmlEbI7WYwHb7MoBj2FK+xowzGs5i9pIP3Brullq28R6ayAvEywixklHzarC10r2SlalORdiMJnEcPGeaJ5ZvzKG8wOATn68cLLQFKrqlrRo9XLjWrpJCTKt8CcrbRJ5ZLbYxzw4vecz2O3GyJQ8wRVCOGDq6RTaftToOE6vMqG7MjzYU9hPbxHqnWZo9c09sAh1inBJsHJi6mZZokkTZ7R8FtSrSfIGoF0Kr1BmmWZc/n9MvCBnwwlTkt0O9kkG7IJO8mrBNdGydcq+ph1MbUGib5nwWIazgcfXGXYDz1eX1RpqmhA1TkXzbwUl6vPeuncbD5kUxdGK5XueW2j9E+/Dw2zn/bWSYRVhMrSXbc77IlFRDd1tZZT5766snSQxo8+mffl6NbLimvpwh4Q7vXJULQrXxS1eGYOMq+IsH5N5vkyowkI3MHBruewkRbEyBydB9zkQuqrx3bs0lT3qB94WK72fo8QaXeVOebm9cdJQ+dMb2yGjqR2CPZOam6CLiRyCNspwVUaLfCqOnZAGa/HW7oi+2RNm/EM89kxbH2GDQl1KrIk7sZ+5BUe7dubbmE8k23LibVynY37Yn8kGooGBrCvnIuUSGebhTOWvm70S+p4jcT5dmQD5D7tRZlXccPyvRVKyUBWC5hbMZBXYd4ZVbaRQNFXVz2Thir58jpF6VIxhcCj9ifmG71qT0GFIqJsxl4pABNV42RyqefUq5Nfcw4RLRWtPtK3WTPljJXSCukRTO3jdkPelD5MZA0PLO5t95cddI9MgxIer72jM6ve1bV5fK9MbzJidJE9ZgLENvxP59Hx7rnBWAUlMlw8VTjz6MhvHMJvd7poUhxyZG21Qs/JwWQd/qsZqW7sDcg104KGNcMaHxVDVjSOisfafEX5s0zeOQghTpVEbkrScoQheL0/aNPxQvC1rsBD0K3x65vE1hl3taMw6Dps7SFr0mOGyCVCFOb2h+2eZfMvw/hvbZ3KfiwpOYJzAXgX7m0syE5v7lTtWOaHTz9BWcDXFYWX15YNjQiId/SPUuDBKki9I1YJHef2GxR2/mx1Idic6JkqeAXKDexQxEy/3Pv2tKVfJhCtmTiRTv0pDxctw1q3wXpU/lpw5q4vVlf7B9W4NDRZh3krfrd7a5UKn5Jqhc/RzvqIX05PqP8clGMM3639+0/uqrMVeG8OkAPTHC4Csvsj04QM=</Key>
-
-    
     <Key>BwIAAACkAABSU0EyAAgAAAEAAQAnbuGx2WlyNObw/Yf56rjv3vv2Y7Vwgx92qYUHCjZ+SNC9S373NVkV9TfScPRjedLsV2CWXqPUVN256D3fvDSj7VC7exoTs4x5/2CkUGvFB+6C6lblEkkNC3nDmBoWlsoW2nRzyJH+lagckwRGv3T0+vPG3NSCsEOMfrnRpm6kvEcaK5U4ZT2QXJa1Pb09CJ0pOVn8ZtHFRMC3lRdBXlB/LAdXLcgrM7/DDTeJAcJ9mRNTT94aW40PAzZyUGtEk23373auzBOU71XIve3YxYFtCGU0mBzCo2MizjEWpf9ST4Z83eiLzIm7D9WmHOMX2xo5SMVODHKqwF2dY2tTObqiC1mbTDEdrYX6xWHiVRt/l44KTdC4yHu9tu478hDStdNr4lnf0K/ieIwNMWrDWyrL3p7oUUWDCmS55hnZctUSPclcUbpG6g0MKy2tmHmKZHj81py0DxhMg0oclp9/zxQF+LLER5MrwELEOjXqjWlgxJJ8/N/f65QCbR/XKUnw5uPVCIjksUWEOADXnq4kMjR1OGoDlQPuEyGmsk/CWOG083UeXBxrxnT8R6x1qKWHXSqP8kzRPFMVOjgh9YIoHo8E6Z/w+VqJPOnRismtwHOZ6FyZcPejXUOYCJLfq8wJl7114NSu4bUFldrix8ZaKbrU19GuAgRwrmGWQRfD9jzKtjfUPnRewBW90dNUQzwoJ3gFjc2qMVtQMkrCDs3qRSOsR4PN3DeBtYuTIUQz2Sgfh1f9qh2jj0QDrxsdBn49jE/324ws8RtDjKaPqkfqVbAlwws6CAOFkJwcxtRXCntz4ateKZpsMOmHkYMqrntMIRCqHycsMoqkm6Lqs0HTtn63EQk9NSLpaYxZymy9Ayx9lpGp6a/yXYHqPfF6xGuYpiAEN7gs+Ra5dDjzZjYUDvM+pzxR8DxwgnrQRJadoCG9+IkjNQIxKO15gWLcwKLlhlYoiqJUMyDDuBJwOPZDO1LxZaWAxfxBJtTjd67+AYUQZxHcDdPJ9U87EUK7ctpzTopUg9MmmE7d1WzIg9+h5RWSU2pK1JjP4pDnQimbkXptGx1rhdQilO58FUQcIE7oBSjeTOCmSoGoqthjnIadqa3YpwyqY2tLShrPn+IaKWi1l8NuGYpEMS9Yuh53CJoikcXXrAyIXlTQ3heAYHAs8qazhGONzpZqduFYwVzXQ8iry0l+UH17H3VN+7qXEVM/4IBXpaUyWJfHvGTxYBjSw3+zu47nXuMmo0MOMb23oN61/BICM+/Fi8VDYhketDrPGLla9J+6q5jrMrrUSz6JhW1csaKNDSDOOG+F1xAYPn3YkLdgA6i1QqyYpZghUc6IwX+YHh/S2vzghlqPoWFBVQNKdDxsiIPn2XGX1pRe1wZDgD4J5ahlzc8650AXsHSleiu0r+te+PFNyC/B6pW10e1vIv1RAJRbjFY8NvTnmi8gDK42UH1OcaFfsqI9SV94PZSyGWA5SuXo2ueFbITTb1PVl9MQzehI45Y4brRnV6Joa2is+ZqsVWG6z+tuVnii8AU=</Key>
-    
-    
     <Key>BwIAAACkAABSU0EyAAgAAAEAAQANalVAnj5nONtLVceq+Xw28Vd63KajoegEJUWjdnvRZI7g29bqxmBZKwqbZxeAh7zwCEjez+syF08lPxVnajv6FAUs1wdr0lXd/J+4/Mtv8Y1l5VHHu/4N67c4CECorY6Xm/VJmpKPABkiKbJMxy2073tsg5zj2fZVyDso4MXyqBrqPHA3XVwTPSQKBR+NHb/hld3TZ17QYuW5+6nt7b749FwcjV+dKvoZSMSiVN56oPVGx6+o2wn5GNW2CHJmEHQGOumrWzg1ebqiWinRMCPQCttxS/j2uYKpFFq73Q2gp1LEt79paPUXFJD4Jv4E9caWilUU+iSc6vaZqxZzyN3aXY8Irm/jnYiCtl6jFwR2rUWX1xZbpJW2Jwoccmfrp05DDnY6cXXOXGOU5UVLb+t/8Lj94BhIh2Xj734njamY+0RMbjpwalqCIbO4ifxyRo5l3L+N/wj34EkhSCv7L/0acg5qkJYF6yt3j0witwP3pNSc86l/3FFtZJWeazrQmelxiv6v31YjAlGoVQvnL1/Wh74XFAN21xUrhWvD71uqvd1xbPkNlIgrL1alV0IUWTv3EYnbbXMsOYOvjRA1KmpiePpE0xipW+DwYKQHTDcS9C6kfSAxSS68HjHfoJMq0iFH4Iyalb9tt1Xuvor8pSFNRJpdNAEF7MUT7oT6Zkja752fkDTqcrxc6RYPUs/LuEIEAlTe6LPsf8vxJkig/kDCGzMEHISJ5wKVa+wk4HEsyvRkDh4GdAnsB+lVJttQI2nDgbwPWGD88qHm3tIEt4DaVyLU4s7tZThNcj0E2HbIdRII0v9oZkucv5x7cWmU7RPu57zBXHRKlHirDJaS3YZSAbJPB7nW39DeBrOBVqut0uo31Ate5fXmwyZRgLTMcY7LO0h6Nz5C0u+tzgiXewALBgqQdMw9pYH6X+KH95+x914PK+OWsul1SjD8rzLt6IDIDizRHQUk9azLZ2PndhQ0nwAD8oQCZhdjHkqai598LXdN0Q3aXwZnryME3FAywNHTGmew4S09GYHk4GsbsdOAdEHyFCcGFjTYWEyvY252hf1LDW6u6FXYBeG+7T1v+Zm0ZAbzLYlLdO3HQ3mXiQm2azeG9owFaQK+f9wIOOhP1dr1x97H2t56NTwE2xAOIc6tDvI2ghJ8DNqkhiaUB0P8dypzJR6ZBIss1ljTDg/r4OGlOBPOp7YM1CqKhCPYVV35GiyCZJO1DiBWJSHRKC7WnJ9toT2VgQ7vNBfx7aNEGPz/MN20h1/mPIYfeFN51mBhw6avV34m98bcspc2JFX0Np8+3ehrYtlIvaztjyWlkg/hV4ZqQOojjB2Hjl3SQ0mKT0Z7D5DDhOxAv5ub56JDL2bN8nV4RjyULMHVq6bcUh52IsXbb88i91JnAiA09jdrTmGLdVdHjPZFxchclUD8PG1fKpUmZTDc9Y1+PuO4LlVvjuhHpy9OH2jNp2VE3T2TUs0pAQspHL3CNtL/BIF1W0zDjdjHvONTIuSKfpnQ6keOSTzGXuOyCwTYSYIXVjQ=</Key>
-
-    
     <Key>BwIAAACkAABSU0EyAAQAAAEAAQDpBHbDTC1rTdcSHhp58n1fBY4EaGo6ez4RYAu/RGiICloh3lm4vXz6SgEAXdQEtv0HzXXpORvkm+uWzmfl02yXDSYEvmDVw9kIn0u9pxdQiwo18ezHK55zbQV+KzisSJz97ZO9Z65i+EsoUdi7clqHDcJKEuudF0BDWt16XBTdntVBt7OMhYv549C1wRjASLIJVmWmeXz1d6fw03TWQoWNUud/UY3YGEzGcPPEnJT/Rhpp2OcXYYcKbsLwVyRK7tbF7MALxBrqU440kXjBGStcfTPYYwXg/C42RSdtZcjwYl1bbzcckpB3lkunMG741JK4MR238Dl+Md6EOt1HKji9gS7cQl5RPPv/oKCcWL6PkViWHhzvwexLM1cpLcXAAum7gPYegT2PrHZUav8yEtuGTPUi4+cHHaiXStujvZ79jXV9HeJ0NEfAcie8d+4Ctph34Skj9arHA649yhat+q6iqmNWE0uTyfPNZ9tr42hLQwITCBe+jEdOYNqSRdutNDI7dGS2uG6k7UQUSLbvZ5fHI/YULMtoVI+I/kESboMj+r+ENBDslckFxS4ubUsjJcLci1ig8kZg909tlWX+wQeuAbQCzuWJbhXPJf2IcZ2o7kfPfbmYFObPVG1FgAfEo+nKSl8Pqw/7hf6t8BzWdquWvgCuqoWMJdRqL3N5Utrm6NdS0B5sJOGqqxhEXI6O02pfO/Kmt5a+JtAA7Gv5WzYtmcdNIZX5mXqqzsCoN5Vjv6jU/q3qDsRQkXw4YbypJSQ=</Key>
-
-    
     <Key>BwIAAACkAABSU0EyAAQAAAEAAQCBK154a48ca1NUi4rwPvAb25g7qltZ0xm5HYKYLYA7AWrSEsmGduL1lgbH0GB0hLVp3qK3U6XBpudvCLTkcozadaKisCLDvCuAboPRgpkBjQ0g9jqU1bECrRgESQo+zypLSBtgL1vVsgHncefceZjxirjM6IeYV1Vul2St0BOcvDFQqnFLfFwehCUUs1GUQhNVOJeYUVGkEQxpvMCrO6jWzOvvFiieN6zB0ygCCsnLsk2Ns4JXe4SnsmgGf7tw+f5RjKBv7Hk3wyblOm0vzPnh6K77KhAiOcvO30cxEMHyK/kYOj8I1vHndjlqhvyD3e8qplpjQUVXe0DKYx1NTF69UdRqRv7gLwfvmE6hmJaTbe+N0DoC8Ie27WYBUiZfJSypbL282a9Vu4lNplTox6dfzf5hdE1KLiDptpCm+5rGTeEIQNIjYj7Ju0lmdDg5YobuCduao2ZsxVhrSfg0mBcsUa69uSL2mLtorZDoSS0ZEyoGudDapHiT7zd+HBQiUZaE1H90V/Zfjmmt/sbpXd+kDWs2+cRjCVRvSpqD8OSvSVO2ECR0QzLF4LpssF5G5exCs+ABvH5UMgu74rAGHPbqgSURURvxltzrVIFe1JZcv4YZwsGgi7JaKMdzF5EsLKhiLmqU0++tA5gKNFC4TwuUCP7X5eFDv7FTKWf3fmtKTE05sakAuAgTm1IPBZ5B5UtWctUwfLknsj4JlO4WQMd+sBg/NaQP9jRberZFyg0RRTXxJVRx+aBDaJdh66hF/gU=</Key>
   </ESDDecryptKey>
   <WSUS>
@@ -7483,25 +6888,15 @@
       <zh-Hant>此更新將導致 AutoCAD 2014 無法正常執行，如果你確實需要使用 AutoCAD 2014，那麼請勿安裝此更新。</zh-Hant>
       <ru>Это обновление приведет к неправильной работе AutoCAD 2014. Если требуется использовать AutoCAD 2014, не устанавливайте данное обновление.</ru>
     </Warning>
-    
     <Warning ID="KB982726" Type="Hide" />
-    
     <Warning ID="KB3150513" Type="Hide" />
-    
     <Warning ID="KB2952664" Type="Hide" />
-    
     <Warning ID="KB2976978" Type="Hide" />
-    
     <Warning ID="KB2977759" Type="Hide" />
-    
     <Warning ID="KB3170735" Type="Hide" />
-    
     <Warning ID="KB3163589" Type="Hide" />
-    
     <Warning ID="KB3173040" Type="Hide" />
-    
     <Warning ID="KB3112343" Type="Hide" />
-    
     <Warning ID="KB3112336" Type="Hide" />
   </WSUS>
   <DefaultFilterList>
@@ -7531,12 +6926,10 @@
     <Item>Users\*\AppData\Local\Temp\</Item>
     <Item>Users\*\AppData\Local\Microsoft\Windows\Explorer\</Item>
     <Item>Users\*\AppData\Local\Microsoft\Windows\INetCache\</Item>
-    
     <Item>Users\*\AppData\Local\lxss</Item>
     <Item>Users\*\AppData\Local\Packages\CanonicalGroupLimited.UbuntuonWindows_79rhkp1fndgsc\LocalState\rootfs\</Item>
     <Item>Users\*\AppData\Local\Packages\CanonicalGroupLimited.Ubuntu18.04onWindows_79rhkp1fndgsc\LocalState\rootfs\</Item>
     <Item>Users\*\AppData\Local\Packages\CanonicalGroupLimited.Ubuntu16.04onWindows_79rhkp1fndgsc\LocalState\rootfs\</Item>
-    
     <Item>Users\*\OneDrive</Item>
     <Item>Users\*\OneDrive - *</Item>
   </DefaultFilterList>
