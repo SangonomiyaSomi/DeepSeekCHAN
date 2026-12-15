@@ -95,7 +95,9 @@
       "DifferFull": "Full",
       "CompactOs": "CompactOS compression:",
       "RequiresAdmin": "Administrator rights are required to clean this.",
-      "DefenderTamper": "Windows Defender tamper protection blocked history cleanup. Turn off tamper protection, or clean it after a restart."
+      "DefenderTamper": "Windows Defender tamper protection blocked history cleanup. Turn off tamper protection, or clean it after a restart.",
+      "OtherLogsDeleted": "Deleted",
+      "OtherLogsSummary": "Deleted {0} log files, freed {1} bytes."
     },
     "Registry": {
       "Title": "Registry cleanup & optimization",

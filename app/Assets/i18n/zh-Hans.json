@@ -95,7 +95,9 @@
       "DifferFull": "完整",
       "CompactOs": "CompactOS 压缩率：",
       "RequiresAdmin": "需要管理员权限才能清理。",
-      "DefenderTamper": "Windows Defender 篡改防护阻止删除保护历史；请先关闭篡改防护，或重启后使用启动任务清理。"
+      "DefenderTamper": "Windows Defender 篡改防护阻止删除保护历史；请先关闭篡改防护，或重启后使用启动任务清理。",
+      "OtherLogsDeleted": "已删除",
+      "OtherLogsSummary": "共删除 {0} 个日志文件，释放 {1} 字节。"
     },
     "Registry": {
       "Title": "注册表清理与优化",
