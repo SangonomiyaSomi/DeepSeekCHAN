@@ -1,781 +1,766 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Security.Principal;
+using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
 namespace DeepSeekCHAN.Services.Apps;
 
 public enum ResidueKind { Folder, File, Registry, RegistryValue }
 
+/// <summary>残留对象来自哪条发现规则。删除器只按对象类型执行，不按来源猜测路径。</summary>
+public enum ResidueSource
+{
+    Unknown,
+    InstallLocation,
+    DataDirectory,
+    Shortcut,
+    UninstallEntry,
+    ApplicationRegistry,
+    AppPaths,
+    Service,
+    FileAssociation,
+    ContextMenu,
+    Notification,
+    CompatibilityAssistant,
+    SharedVendorDirectory,
+    ComServer,
+    ShellExtension,
+}
+
+public enum ResidueConfidence { High, Medium }
+
+/// <summary>
+/// 一个已通过存在性复检的待清理对象。Capture 阶段保存候选，Scan 阶段重新检查，
+/// 因而卸载程序已经删掉的项不会再出现在结果里。
+/// </summary>
 public sealed class ResidueItem
 {
     public required ResidueKind Kind { get; init; }
     public required string DisplayPath { get; init; }
     public string FolderPath { get; init; } = "";
+    /// <summary>仅扫描器核实过的厂商专属目录可非空；删除 Common Files 内子项时作为范围批准凭据。</summary>
+    public string OwnershipRoot { get; init; } = "";
     public string FilePath { get; init; } = "";
     public RegistryHive Hive { get; init; }
     public RegistryView View { get; init; }
     public string SubKey { get; init; } = "";
     public string ValueName { get; init; } = "";
+    public ResidueSource Source { get; init; }
+    public ResidueConfidence Confidence { get; init; } = ResidueConfidence.High;
+    public string Reason { get; init; } = "";
+    public string OwnerId { get; init; } = "";
+    public string OwnerName { get; init; } = "";
+    /// <summary>强制卸载必须处理的对象（安装位置、ARP 本体）；普通残留仍可由用户选择。</summary>
+    public bool IsRequired { get; init; }
     public bool IsSelected { get; set; } = true;
 
-    public string KindText => Kind == ResidueKind.Registry && SubKey.Contains("NotifyIconSettings", StringComparison.OrdinalIgnoreCase)
-        ? Services.Loc.Get("L.Apps.ResidueKindTray")
-        : Kind switch
+    public string KindText => Kind switch
     {
-        ResidueKind.Folder => Services.Loc.Get("L.Apps.ResidueKindFolder"),
-        ResidueKind.File => Services.Loc.Get("L.Apps.ResidueKindFile"),
-        ResidueKind.Registry => Services.Loc.Get("L.Apps.ResidueKindRegistry"),
-        _ => Services.Loc.Get("L.Apps.ResidueKindValue"),
+        ResidueKind.Folder => Loc.Get("L.Apps.ResidueKindFolder"),
+        ResidueKind.File => Loc.Get("L.Apps.ResidueKindFile"),
+        ResidueKind.Registry => Loc.Get("L.Apps.ResidueKindRegistry"),
+        _ => Loc.Get("L.Apps.ResidueKindValue"),
     };
 
     /// <summary>对话框里显示成「[类型] 路径」。</summary>
     public string Label => "[" + KindText + "] " + DisplayPath;
+
+    /// <summary>把依据展示给用户，避免把启发式命中伪装成确定事实。</summary>
+    public string Detail
+    {
+        get
+        {
+            var confidence = Loc.Get(Confidence == ResidueConfidence.High ? "L.Apps.ResidueEvidenceHigh" : "L.Apps.ResidueEvidenceReview");
+            return string.IsNullOrWhiteSpace(Reason) ? confidence : confidence + " · " + Reason;
+        }
+    }
 }
 
+// ShellLink 的只读最小投影：仅 Load + GetPath，不调用目标程序，也不修改快捷方式。
+[ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+internal class ShellLink { }
+
+[ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+internal interface IShellLinkW
+{
+    void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder pszFile, int cch, IntPtr pfd, uint fFlags);
+}
+
+[ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("0000010b-0000-0000-C000-000000000046")]
+internal interface IPersistFile
+{
+    void GetClassID(out Guid pClassID);
+    [PreserveSig] int IsDirty();
+    void Load([MarshalAs(UnmanagedType.LPWStr)] string pszFileName, uint dwMode);
+}
+
+/// <summary>
+/// 卸载前抓取的候选及其复检结果。旧的四个列表继续保留，供诊断入口和已有调用方读取；
+/// 新界面与删除器使用 Candidates，其中包含来源、置信度和所属应用。
+/// </summary>
 public sealed class ResidueSnapshot
 {
     public required string AppName { get; init; }
+    public string OwnerId { get; init; } = "";
     public required IReadOnlyList<string> Folders { get; init; }
     public required IReadOnlyList<string> Files { get; init; }
     public required IReadOnlyList<(RegistryHive Hive, RegistryView View, string SubKey)> RegistryKeys { get; init; }
     public required IReadOnlyList<(RegistryHive Hive, RegistryView View, string SubKey, string ValueName)> RegistryValues { get; init; }
+    public IReadOnlyList<ResidueItem> Candidates { get; init; } = Array.Empty<ResidueItem>();
 }
 
 /// <summary>
-/// 卸载前抓取“可能的残留”，卸载后复检并删除。
-/// 覆盖：安装目录、所有用户 AppData、注册表（卸载项/App Paths/服务/ProgID 与扩展名/资源管理器右键菜单/通知/兼容性助手）。
+/// 卸载残留发现。流程借鉴 Geek Uninstaller 1.6.1 的普通扫描器：
+/// 安装位置存在即入队、Shell 数据目录有限层匹配、快捷方式解析、注册表规则化遍历与受保护子树剪枝。
+/// 与 Geek 一样只生成“对象”，不在这里直接删除；实际删除交给 ResidueRemovalEngine。
 /// </summary>
-public static class ResidualScanner
+public static partial class ResidualScanner
 {
-    private static readonly string[] RegistryRoots = [@"SOFTWARE", @"SOFTWARE\WOW6432Node"];
-
-    private static readonly string[] ContextMenuScopes =
-    [
-        "*", "Directory", @"Directory\Background", "Folder", "Drive", "AllFilesystemObjects",
-        @"Directory\shellex\ContextMenuHandlers", @"*\shellex\ContextMenuHandlers",
-        @"Folder\shellex\ContextMenuHandlers", @"Drive\shellex\ContextMenuHandlers",
-    ];
-
-    /// <summary>抓取所需的输入，便于测试与复用（不依赖 AppItem/UniGetUI）。</summary>
     internal sealed record ResidueTarget(
+        string OwnerId,
         string Name,
         string Publisher,
         string InstallLocation,
         IReadOnlyList<string> ExeNames,
         RegistryHive Hive,
         RegistryView View,
-        string ArpSubKey);
+        string ArpSubKey,
+        string InfoUrl);
 
-    public static ResidueSnapshot Capture(AppItem item) => CaptureCore(new ResidueTarget(
-        item.Name,
-        item.Arp?.Publisher ?? "",
-        item.InstallLocation,
-        BuildExeNames(item),
-        item.Arp?.Hive ?? RegistryHive.LocalMachine,
-        item.Arp?.View ?? RegistryView.Registry64,
-        item.Arp?.SubKey ?? ""));
+    private static readonly Regex VersionSuffix = new(
+        @"\s+v?\d+(?:\.\d+)+.*$|\s+v?\d{4}$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    /// <summary>测试入口：按名称/安装目录/可执行文件直接跑一次发现流程。</summary>
+    private static readonly HashSet<string> GenericExeNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "msiexec.exe", "rundll32.exe", "regsvr32.exe", "cmd.exe", "powershell.exe", "pwsh.exe",
+        "wscript.exe", "cscript.exe", "explorer.exe", "services.exe", "svchost.exe", "setup.exe",
+        "install.exe", "installer.exe", "update.exe", "updater.exe", "uninstall.exe", "uninstaller.exe",
+        "unins000.exe", "unins001.exe", "helper.exe", "launcher.exe", "crashreporter.exe", "crashpad_handler.exe",
+        "dotnet.exe", "java.exe", "javaw.exe", "conhost.exe", "rundll32.exe",
+    };
+
+    private static readonly HashSet<string> GenericProductAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "app", "application", "program", "software", "client", "desktop", "launcher", "helper", "service",
+        "runtime", "update", "updater", "setup", "installer", "system", "windows", "microsoft", "common",
+    };
+
+    private static readonly HashSet<string> ReservedDirectoryNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "microsoft", "windows", "windowsapps", "system32", "syswow64", "temp", "tmp", "programs",
+        "program files", "program files (x86)", "common files", "packages", "system volume information",
+        "$recycle.bin", "users", "programdata", "appdata", "local", "roaming", "locallow", "desktop",
+        "documents", "start menu", "sendto", "default", "public", "all users", "default user",
+    };
+
+    private static readonly HashSet<string> ProtectedMicrosoftChildren = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Windows", "Office", "VisualStudio", "Windows NT", "Internet Explorer", "Windows Defender",
+        "Windows Mail", "Windows Media Player", "Windows Photo Viewer", "AppCompatFlags",
+        "Active Setup", "SystemCertificates", "Cryptography", "Crypto", "Policies", "Windows Search",
+    };
+
+    public static ResidueSnapshot Capture(AppItem item) => Capture(item, CancellationToken.None);
+
+    public static ResidueSnapshot Capture(AppItem item, CancellationToken cancellationToken)
+    {
+        var arp = item.Arp;
+        return CaptureCore(new ResidueTarget(
+            item.Id,
+            item.Name,
+            arp?.Publisher ?? "",
+            item.InstallLocation,
+            BuildExeNames(item),
+            arp?.Hive ?? RegistryHive.LocalMachine,
+            arp?.View ?? RegistryView.Registry64,
+            arp?.SubKey ?? "",
+            arp?.UrlInfoAbout ?? ""), cancellationToken);
+    }
+
+    /// <summary>测试/诊断入口：只读扫描，不执行删除。</summary>
     public static IReadOnlyList<ResidueItem> ProbeForTest(string name, string publisher, string installLocation, string? displayIcon)
     {
         var exeNames = new List<string>();
-        if (!string.IsNullOrWhiteSpace(displayIcon))
-        {
-            var file = Path.GetFileName(displayIcon.Trim().Trim('"'));
-            if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) exeNames.Add(file);
-        }
-        var target = new ResidueTarget(name, publisher, installLocation, exeNames,
-            RegistryHive.LocalMachine, RegistryView.Registry64, "");
-        return Scan(CaptureCore(target));
+        AddExecutableName(exeNames, displayIcon);
+        var target = new ResidueTarget("probe", name, publisher, installLocation, exeNames,
+            RegistryHive.LocalMachine, RegistryView.Registry64, "", "");
+        return Scan(CaptureCore(target, CancellationToken.None));
     }
 
-    private static ResidueSnapshot CaptureCore(ResidueTarget item)
+    /// <summary>抓取并立即复检，等价于 Capture 后 Scan。</summary>
+    public static IReadOnlyList<ResidueItem> CaptureAndScan(AppItem item, CancellationToken cancellationToken = default)
+        => Scan(Capture(item, cancellationToken), cancellationToken);
+
+    internal static ResidueSnapshot CaptureCore(ResidueTarget item, CancellationToken cancellationToken)
     {
-        var names = (Name: Clean(item.Name), Publisher: Clean(item.Publisher));
-        if (names.Publisher.Length < 3 || names.Publisher.Equals("Microsoft", StringComparison.OrdinalIgnoreCase))
-            names.Publisher = "";
-        var exeNames = item.ExeNames;
+        cancellationToken.ThrowIfCancellationRequested();
+        var collector = new CandidateCollector();
+        var plan = new ScanPlan(item);
         var install = NormalizePath(item.InstallLocation);
 
-        var folders = new List<string>();
-        foreach (var path in BuildFolderCandidates(names, install))
-        {
-            try
-            {
-                if (Directory.Exists(path) && !folders.Contains(path, StringComparer.OrdinalIgnoreCase))
-                    folders.Add(path);
-            }
-            catch { }
-        }
+        // 1. Geek 的文件阶段顺序：先验证安装位置本身，再做数据目录、快捷方式与注册表。
+        DiscoverInstallLocation(plan, collector, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        DiscoverEmptyVendorContainers(plan, collector, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        DiscoverDataFolders(plan, collector, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        DiscoverSharedVendorFolders(plan, collector, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        DiscoverShortcuts(plan, collector, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        DiscoverEmptyShortcutVendorContainers(plan, collector, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        DiscoverRegistry(plan, collector, cancellationToken);
 
-        var keys = new List<(RegistryHive, RegistryView, string)>();
-        var values = new List<(RegistryHive, RegistryView, string, string)>();
-        var files = new List<string>();
-
-        void AddKey(RegistryHive hive, RegistryView view, string subKey)
-        {
-            if (!string.IsNullOrWhiteSpace(subKey)) keys.Add((hive, view, subKey));
-        }
-
-        void AddValue(RegistryHive hive, RegistryView view, string subKey, string valueName)
-        {
-            if (!string.IsNullOrWhiteSpace(subKey) && !string.IsNullOrWhiteSpace(valueName))
-                values.Add((hive, view, subKey, valueName));
-        }
-
-        // 1) ARP 卸载项本身 + 厂商/产品目录形式的常见键。
-        if (!string.IsNullOrWhiteSpace(item.ArpSubKey))
-        {
-            AddKey(item.Hive, item.View, item.ArpSubKey);
-            foreach (var root in RegistryRoots)
-            {
-                AddKey(item.Hive, item.View, root + "\\" + names.Name);
-                if (names.Publisher.Length > 0)
-                    AddKey(item.Hive, item.View, root + "\\" + names.Publisher + "\\" + names.Name);
-            }
-        }
-        var publisherWord = FirstWord(names.Publisher);
-        foreach (var root in RegistryRoots)
-        {
-            AddKey(RegistryHive.CurrentUser, RegistryView.Registry64, root + "\\" + names.Name);
-            if (names.Publisher.Length > 0)
-                AddKey(RegistryHive.CurrentUser, RegistryView.Registry64, root + "\\" + names.Publisher + "\\" + names.Name);
-            if (publisherWord.Length >= 2)
-                AddKey(RegistryHive.CurrentUser, RegistryView.Registry64, root + "\\" + publisherWord);
-        }
-
-        // 2) App Paths。
-        DiscoverAppPaths(install, exeNames, names, AddKey);
-
-        // 3) 服务。
-        DiscoverServices(install, exeNames, names, AddKey);
-
-        // 4) 扩展名关联（HKCU/HKLM Classes 里的 ProgID 及其命令行）+ 打开方式。
-        DiscoverProgIds(install, exeNames, names, AddKey);
-
-        // 5) 资源管理器右键菜单（命令行与 shell 扩展 CLSID）。
-        DiscoverContextMenus(install, exeNames, names, AddKey);
-
-        // 6) 通知设置。
-        DiscoverNotifications(names, exeNames, AddKey);
-
-        // 7) 兼容性助手记录的是“值”不是子键。
-        DiscoverCompatAssistant(install, exeNames, names, AddValue);
-
-        // 8) 托盘/任务栏图标列表（设置 → 个性化 → 任务栏）。
-        DiscoverNotifyIcons(install, exeNames, names, AddKey);
-
-        // 9) 固定到任务栏、开始菜单的快捷方式。
-        foreach (var shortcut in DiscoverShortcuts(install, exeNames, names)) files.Add(shortcut);
-
-        var existingKeys = keys
-            .Distinct()
-            .Where(key => RegistryExists(key.Item1, key.Item2, key.Item3))
-            .ToList();
-        var existingValues = values
-            .Distinct()
-            .Where(value => RegistryValueExists(value.Item1, value.Item2, value.Item3, value.Item4))
-            .ToList();
-
+        var candidates = collector.Items;
         return new ResidueSnapshot
         {
             AppName = item.Name,
-            Folders = folders,
-            Files = files.Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists).ToList(),
-            RegistryKeys = existingKeys,
-            RegistryValues = existingValues,
+            OwnerId = item.OwnerId,
+            Candidates = candidates,
+            Folders = candidates.Where(x => x.Kind == ResidueKind.Folder).Select(x => x.FolderPath).ToList(),
+            Files = candidates.Where(x => x.Kind == ResidueKind.File).Select(x => x.FilePath).ToList(),
+            RegistryKeys = candidates.Where(x => x.Kind == ResidueKind.Registry)
+                .Select(x => (x.Hive, x.View, x.SubKey)).ToList(),
+            RegistryValues = candidates.Where(x => x.Kind == ResidueKind.RegistryValue)
+                .Select(x => (x.Hive, x.View, x.SubKey, x.ValueName)).ToList(),
         };
     }
 
-    public static IReadOnlyList<ResidueItem> Scan(ResidueSnapshot snapshot)
+    public static IReadOnlyList<ResidueItem> Scan(ResidueSnapshot snapshot) => Scan(snapshot, CancellationToken.None);
+
+    public static IReadOnlyList<ResidueItem> Scan(ResidueSnapshot snapshot, CancellationToken cancellationToken)
     {
         var items = new List<ResidueItem>();
+        if (snapshot.Candidates.Count > 0)
+        {
+            foreach (var candidate in snapshot.Candidates)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (StillExists(candidate)) items.Add(candidate);
+            }
+            return items;
+        }
+
+        // 兼容手工构造的旧快照/测试夹具。
         foreach (var folder in snapshot.Folders)
         {
-            if (!Directory.Exists(folder)) continue;
-            items.Add(new ResidueItem
-            {
-                Kind = ResidueKind.Folder,
-                FolderPath = folder,
-                DisplayPath = folder,
-            });
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!Directory.Exists(folder) || !ResiduePolicy.IsSafeFolder(folder)) continue;
+            items.Add(LegacyItem(snapshot, ResidueKind.Folder, folder, folderPath: folder));
         }
         foreach (var file in snapshot.Files)
         {
-            if (!File.Exists(file)) continue;
-            items.Add(new ResidueItem
-            {
-                Kind = ResidueKind.File,
-                FilePath = file,
-                DisplayPath = file,
-            });
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!File.Exists(file) || !ResiduePolicy.IsSafeFile(file)) continue;
+            items.Add(LegacyItem(snapshot, ResidueKind.File, file, filePath: file));
         }
         foreach (var key in snapshot.RegistryKeys)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (!RegistryExists(key.Hive, key.View, key.SubKey)) continue;
-            items.Add(new ResidueItem
-            {
-                Kind = ResidueKind.Registry,
-                Hive = key.Hive,
-                View = key.View,
-                SubKey = key.SubKey,
-                DisplayPath = RegistryDisplayPath(key.Hive, key.View, key.SubKey),
-            });
+            items.Add(LegacyItem(snapshot, ResidueKind.Registry, RegistryDisplayPath(key.Hive, key.View, key.SubKey),
+                hive: key.Hive, view: key.View, subKey: key.SubKey));
         }
         foreach (var value in snapshot.RegistryValues)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (!RegistryValueExists(value.Hive, value.View, value.SubKey, value.ValueName)) continue;
-            items.Add(new ResidueItem
-            {
-                Kind = ResidueKind.RegistryValue,
-                Hive = value.Hive,
-                View = value.View,
-                SubKey = value.SubKey,
-                ValueName = value.ValueName,
-                DisplayPath = RegistryDisplayPath(value.Hive, value.View, value.SubKey) + " :: " + value.ValueName,
-            });
+            items.Add(LegacyItem(snapshot, ResidueKind.RegistryValue,
+                RegistryDisplayPath(value.Hive, value.View, value.SubKey) + " :: " + value.ValueName,
+                hive: value.Hive, view: value.View, subKey: value.SubKey, valueName: value.ValueName));
         }
         return items;
     }
 
-    public static void Delete(ResidueItem item)
+    private static ResidueItem LegacyItem(ResidueSnapshot snapshot, ResidueKind kind, string display,
+        string folderPath = "", string filePath = "", RegistryHive hive = default, RegistryView view = default,
+        string subKey = "", string valueName = "") => new()
     {
-        if (item.Kind == ResidueKind.Folder)
-        {
-            if (!IsSafeFolder(item.FolderPath)) throw new InvalidOperationException("拒绝删除不安全的文件夹：" + item.FolderPath);
-            Directory.Delete(item.FolderPath, recursive: true);
-            return;
-        }
+        Kind = kind, DisplayPath = display, FolderPath = folderPath, FilePath = filePath,
+        Hive = hive, View = view, SubKey = subKey, ValueName = valueName,
+        Source = ResidueSource.Unknown, OwnerId = snapshot.OwnerId, OwnerName = snapshot.AppName,
+    };
 
-        if (item.Kind == ResidueKind.File)
-        {
-            File.Delete(item.FilePath);
-            return;
-        }
+    /// <summary>同步兼容入口：走新执行器，失败时抛出异常而不是静默返回。</summary>
+    public static void Delete(ResidueItem item) => ResidueRemovalEngine.Remove(item);
 
-        if (item.Kind == ResidueKind.RegistryValue)
-        {
-            using var baseKey = RegistryKey.OpenBaseKey(item.Hive, item.View);
-            using var key = baseKey.OpenSubKey(item.SubKey, writable: true);
-            key?.DeleteValue(item.ValueName, throwOnMissingValue: false);
-            return;
-        }
-
-        // 服务要先停掉再删键，否则系统可能马上重建或以运行状态拒绝。
-        var serviceName = ServiceNameOf(item.SubKey);
-        if (serviceName is not null) TryStopService(serviceName);
-
-        using var hiveKey = RegistryKey.OpenBaseKey(item.Hive, item.View);
-        hiveKey.DeleteSubKeyTree(item.SubKey, throwOnMissingSubKey: false);
-    }
-
-    private static string? ServiceNameOf(string subKey)
+    private static bool StillExists(ResidueItem item) => item.Kind switch
     {
-        const string marker = @"\ControlSet";
-        var lower = subKey.ToLowerInvariant();
-        if (!lower.StartsWith(@"system\currentcontrolset\services\", StringComparison.Ordinal)) return null;
-        var rest = subKey[(@"SYSTEM\CurrentControlSet\Services\".Length)..];
-        var slash = rest.IndexOf('\\');
-        var name = slash < 0 ? rest : rest[..slash];
-        return string.IsNullOrWhiteSpace(name) || name.Equals("Parameters", StringComparison.OrdinalIgnoreCase) ? null : name;
-    }
+        ResidueKind.Folder => Directory.Exists(item.FolderPath) && ResiduePolicy.IsSafeFolder(item.FolderPath, item.OwnershipRoot),
+        ResidueKind.File => File.Exists(item.FilePath) && ResiduePolicy.IsSafeFile(item.FilePath),
+        ResidueKind.Registry => RegistryExists(item.Hive, item.View, item.SubKey),
+        ResidueKind.RegistryValue => RegistryValueExists(item.Hive, item.View, item.SubKey, item.ValueName),
+        _ => false,
+    };
 
-    private static void TryStopService(string name)
+    private static void DiscoverInstallLocation(ScanPlan plan, CandidateCollector output, CancellationToken token)
     {
-        try
+        token.ThrowIfCancellationRequested();
+        var install = plan.InstallLocation;
+        if (install.Length == 0) return;
+        if (Directory.Exists(install))
         {
-            var start = new ProcessStartInfo("sc.exe", "stop \"" + name + "\"")
+            if (!ResiduePolicy.IsSafeFolder(install))
             {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-            using var process = Process.Start(start);
-            process?.WaitForExit(5000);
-        }
-        catch
-        {
-            // 停不掉就继续删键，失败会体现在残留列表里。
-        }
-    }
-
-    private static (string Name, string Publisher) BuildNames(AppItem item)
-    {
-        var name = Clean(item.Name);
-        var publisher = Clean(item.Arp?.Publisher ?? "");
-        if (publisher.Length < 3 || publisher.Equals("Microsoft", StringComparison.OrdinalIgnoreCase))
-            publisher = "";
-        return (name, publisher);
-    }
-
-    /// <summary>从 DisplayIcon / UninstallString 里提取可执行文件名，作为注册表匹配的补充依据。</summary>
-    private static IReadOnlyList<string> BuildExeNames(AppItem item)
-    {
-        var result = new List<string>();
-        foreach (var raw in new[] { item.Arp?.DisplayIcon, item.Arp?.UninstallString, item.Arp?.QuietUninstallString })
-        {
-            if (string.IsNullOrWhiteSpace(raw)) continue;
-            var text = raw.Trim();
-            if (text.StartsWith('"'))
-            {
-                var end = text.IndexOf('"', 1);
-                text = end > 1 ? text[1..end] : text.Trim('"');
+                // 安装位置本身若是盘符、Windows 或已知共享根，拒绝把它当删除对象；不阻断其它扫描。
+                return;
             }
-            else
-            {
-                var cut = text.IndexOf(' ');
-                if (cut > 0) text = text[..cut];
-            }
+            output.Add(plan.Item(ResidueKind.Folder, install, ResidueSource.InstallLocation,
+                ResidueConfidence.High, "卸载项记录的安装目录仍存在", folderPath: install, required: true));
+            AddDedicatedVendorContainer(plan, output, install);
+        }
+        else if (File.Exists(install))
+        {
+            output.Add(plan.Item(ResidueKind.File, install, ResidueSource.InstallLocation,
+                ResidueConfidence.High, "卸载项记录的安装文件仍存在", filePath: install, required: true));
+        }
+    }
+
+    /// <summary>
+    /// 有些厂商把单个产品放在 Program Files 下以厂商命名的独占目录里。只有父目录名确属本厂商、
+    /// 且它当前唯一的内容就是本安装目录时才把父目录也列为候选；不泛化删除共享厂商目录。
+    /// </summary>
+    private static void AddDedicatedVendorContainer(ScanPlan plan, CandidateCollector output, string install)
+    {
+        var current = install;
+        for (var depth = 0; depth < 2; depth++)
+        {
+            string? rawParent;
+            try { rawParent = Path.GetDirectoryName(current); }
+            catch { break; }
+            if (string.IsNullOrWhiteSpace(rawParent)) break;
+            var parent = NormalizePath(rawParent);
+            if (parent.Length == 0 || !IsOwnedVendorName(plan, Path.GetFileName(parent))) break;
+            if (!ResiduePolicy.IsSafeFolder(parent)) break;
             try
             {
-                var file = Path.GetFileName(text);
-                if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !result.Contains(file, StringComparer.OrdinalIgnoreCase))
-                    result.Add(file);
+                // 只接受“独占容器”：只含当前一个子目录，且父目录本身不是重解析点。
+                if ((File.GetAttributes(parent) & FileAttributes.ReparsePoint) != 0) break;
+                var entries = Directory.GetFileSystemEntries(parent);
+                if (entries.Length != 1 || !NormalizePath(entries[0]).Equals(NormalizePath(current), StringComparison.OrdinalIgnoreCase)) break;
             }
-            catch { }
+            catch { break; }
+            output.Add(plan.Item(ResidueKind.Folder, parent, ResidueSource.InstallLocation,
+                ResidueConfidence.Medium, "安装目录位于以本厂商命名的独占父目录内，父目录当前只包含该安装目录",
+                folderPath: parent));
+            current = parent;
         }
-        return result;
     }
 
-    private static string NormalizePath(string installLocation)
+    /// <summary>安装目录已经消失后，补查遗留的空厂商容器；只认现为空目录的直属品牌名。</summary>
+    private static void DiscoverEmptyVendorContainers(ScanPlan plan, CandidateCollector output, CancellationToken token)
     {
-        if (string.IsNullOrWhiteSpace(installLocation)) return "";
-        try { return Path.GetFullPath(installLocation.Trim().Trim('"')).TrimEnd(Path.DirectorySeparatorChar); }
-        catch { return ""; }
+        var install = plan.InstallLocation;
+        if (install.Length == 0 || Directory.Exists(install) || File.Exists(install)) return;
+        var current = install;
+        for (var depth = 0; depth < 2; depth++)
+        {
+            token.ThrowIfCancellationRequested();
+            string? rawParent;
+            try { rawParent = Path.GetDirectoryName(current); }
+            catch { break; }
+            if (string.IsNullOrWhiteSpace(rawParent)) break;
+            var parent = NormalizePath(rawParent);
+            if (parent.Length == 0 || !IsOwnedVendorName(plan, Path.GetFileName(parent))) break;
+            if (Directory.Exists(parent) && ResiduePolicy.IsSafeFolder(parent))
+            {
+                try
+                {
+                    if ((File.GetAttributes(parent) & FileAttributes.ReparsePoint) == 0
+                        && Directory.GetFileSystemEntries(parent).Length == 0)
+                    {
+                        output.Add(plan.Item(ResidueKind.Folder, parent, ResidueSource.InstallLocation,
+                            ResidueConfidence.Medium, "卸载项记录的安装目录已消失，遗留的直属厂商父目录现为空目录",
+                            folderPath: parent));
+                    }
+                }
+                catch { }
+            }
+            if (!Directory.Exists(parent)) break;
+            current = parent;
+        }
     }
 
-    private static bool ReferencesApp(string value, string install, IReadOnlyList<string> exeNames, (string Name, string Publisher) names)
+    /// <summary>
+    /// Geek 普通扫描器只枚举当前用户的若干 Shell 数据根：文档、Roaming、Local、ProgramData。
+    /// 不把 Program Files、LocalLow 或所有用户配置目录当名称搜索根；安装位置只按 ARP 记录精确验证。
+    /// </summary>
+    private static void DiscoverDataFolders(ScanPlan plan, CandidateCollector output, CancellationToken token)
     {
-        if (string.IsNullOrWhiteSpace(value)) return false;
-        if (install.Length > 0 && value.Contains(install, StringComparison.OrdinalIgnoreCase)) return true;
-        foreach (var exe in exeNames)
+        if (plan.ProductAliases.Count == 0) return;
+        foreach (var root in GetDataRoots())
         {
-            if (value.Contains(exe, StringComparison.OrdinalIgnoreCase)) return true;
+            token.ThrowIfCancellationRequested();
+            if (!Directory.Exists(root)) continue;
+            string[] entries;
+            try { entries = Directory.GetDirectories(root); }
+            catch { continue; }
+
+            var exact = new List<string>();
+            foreach (var entry in entries)
+            {
+                token.ThrowIfCancellationRequested();
+                var name = Path.GetFileName(entry);
+                if (IsReservedDirectoryName(name)) continue;
+                if (plan.ProductAliases.Any(alias => IsStrongNameMatch(alias, name))) exact.Add(entry);
+            }
+
+            // 精确层优先：命中即采用，不再对同一根做模糊匹配。
+            if (exact.Count > 0)
+            {
+                foreach (var directory in exact)
+                {
+                    AddDataFolder(output, plan, directory, ResidueConfidence.High, "数据目录名与产品名精确匹配");
+                }
+                continue;
+            }
+
+            foreach (var entry in entries)
+            {
+                token.ThrowIfCancellationRequested();
+                var vendorName = Path.GetFileName(entry);
+                if (IsReservedDirectoryName(vendorName)) continue;
+                // 特殊保护：Origin 不能被含有 Origins 的显示名模糊吞掉。
+                if (vendorName.Equals("Origin", StringComparison.OrdinalIgnoreCase)
+                    && plan.ProductAliases.Any(a => a.Contains("Origins", StringComparison.OrdinalIgnoreCase))) continue;
+                if (!plan.ProductAliases.Any(alias => IsFuzzyNameMatch(alias, vendorName))) continue;
+
+                // 厂商直属目录：例如产品 “Thunder” 的 ProgramData\Thunder Network。
+                // 名称必须由自有产品别名开头，其余部分只能是常见企业/业务后缀，不能是任意包含关系。
+                if (IsOwnedVendorName(plan, vendorName))
+                {
+                    AddDataFolder(output, plan, entry, ResidueConfidence.Medium,
+                        "数据根下的直属厂商目录名由本产品名加常见企业后缀组成，整目录归属该产品");
+                    continue;
+                }
+
+                string[] children;
+                try { children = Directory.GetDirectories(entry); }
+                catch { continue; }
+                foreach (var child in children)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var childName = Path.GetFileName(child);
+                    if (vendorName.Equals("Microsoft", StringComparison.OrdinalIgnoreCase)
+                        && ProtectedMicrosoftChildren.Contains(childName)) continue;
+                    if (plan.ProductAliases.Any(alias => IsStrongNameMatch(alias, childName) || IsFuzzyNameMatch(alias, childName)))
+                    {
+                        AddDataFolder(output, plan, child, ResidueConfidence.Medium,
+                            "数据目录按“厂商目录/产品目录”有限下钻匹配");
+                    }
+                }
+            }
         }
-        if (names.Name.Length >= 4)
+    }
+
+    private static void AddDataFolder(CandidateCollector output, ScanPlan plan, string path,
+        ResidueConfidence confidence, string reason)
+    {
+        if (!ResiduePolicy.IsSafeFolder(path)) return;
+        output.Add(plan.Item(ResidueKind.Folder, path, ResidueSource.DataDirectory, confidence, reason, folderPath: path));
+    }
+
+    private static readonly HashSet<string> VendorSuffixWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "network", "networks", "software", "technology", "technologies", "tech", "system", "systems",
+        "corporation", "corp", "inc", "incorporated", "ltd", "limited", "company", "co", "group",
+        "studio", "studios", "entertainment", "interactive", "digital", "media", "solutions", "services",
+        "labs", "laboratory", "laboratories", "international", "global", "holdings", "games", "gaming",
+        "软件", "网络", "科技", "技术", "有限公司", "官方", "客户端",
+    };
+
+    /// <summary>由产品别名 + 有限企业后缀构成的直属厂商目录名；不是任意模糊包含匹配。</summary>
+    private static bool IsOwnedVendorName(ScanPlan plan, string directoryName)
+    {
+        var name = directoryName.Trim();
+        if (name.Length == 0 || IsReservedDirectoryName(name)) return false;
+        foreach (var alias in plan.ProductAliases)
         {
-            // 只把“目录段完全相同”算命中，避免 Foo 命中 FooBar。
-            if (value.Contains("\\" + names.Name + "\\", StringComparison.OrdinalIgnoreCase)
-                || value.EndsWith("\\" + names.Name, StringComparison.OrdinalIgnoreCase))
-                return true;
+            var prefix = alias.Trim();
+            if (prefix.Length < 2) continue;
+            var normalizedName = NormalizeNameKey(name);
+            var normalizedPrefix = NormalizeNameKey(prefix);
+            if (normalizedName.Equals(normalizedPrefix, StringComparison.Ordinal)) return true;
+            if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+            var remainder = name[prefix.Length..];
+            // Latin 品牌要求词边界；中文品牌可直接跟企业后缀。
+            if (char.IsLetterOrDigit(prefix[^1]) && prefix[^1] < 128 && remainder.Length > 0 && char.IsLetterOrDigit(remainder[0])) continue;
+            var words = Regex.Matches(remainder, @"[\p{L}\p{N}]+").Select(m => m.Value).ToList();
+            if (words.Count == 0 || words.Count > 2) continue;
+            if (words.All(word => VendorSuffixWords.Contains(word))) return true;
         }
         return false;
     }
 
-    private static void DiscoverAppPaths(string install, IReadOnlyList<string> exeNames, (string Name, string Publisher) names,
-        Action<RegistryHive, RegistryView, string> addKey)
+    private static void DiscoverSharedVendorFolders(ScanPlan plan, CandidateCollector output, CancellationToken token)
     {
-        foreach (var hive in new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser })
+        foreach (var programFiles in new[]
+                 {
+                     Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                     Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                 }.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            token.ThrowIfCancellationRequested();
+            var common = Path.Combine(programFiles, "Common Files");
+            if (!Directory.Exists(common)) continue;
+            string[] entries;
+            try { entries = Directory.GetDirectories(common); }
+            catch { continue; }
+            foreach (var vendor in entries)
             {
-                const string path = @"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths";
+                token.ThrowIfCancellationRequested();
+                var vendorName = Path.GetFileName(vendor);
+                var owned = plan.ProductAliases.Any(alias => IsStrongNameMatch(alias, vendorName)) || IsOwnedVendorName(plan, vendorName);
+                if (!owned) continue;
                 try
                 {
-                    using var baseKey = RegistryKey.OpenBaseKey(hive, view);
-                    using var root = baseKey.OpenSubKey(path);
-                    if (root is null) continue;
-                    foreach (var name in root.GetSubKeyNames())
-                    {
-                        using var key = root.OpenSubKey(name);
-                        if (key is null) continue;
-                        var target = key.GetValue(string.Empty) as string;
-                        var pathValue = key.GetValue("Path") as string;
-                        if (ReferencesApp(name, install, exeNames, names)
-                            || ReferencesApp(target ?? "", install, exeNames, names)
-                            || ReferencesApp(pathValue ?? "", install, exeNames, names))
-                        {
-                            addKey(hive, view, path + "\\" + name);
-                        }
-                    }
+                    var attributes = File.GetAttributes(vendor);
+                    if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
                 }
-                catch { }
+                catch { continue; }
+                var normalized = NormalizePath(vendor);
+                if (!ResiduePolicy.IsSafeFolder(normalized, normalized)) continue;
+                output.Add(plan.Item(ResidueKind.Folder, normalized, ResidueSource.SharedVendorDirectory,
+                    ResidueConfidence.Medium, "Common Files 下存在以本产品/厂商命名的直属专属目录；只对该厂商目录授予删除范围，不触碰 Common Files 或其他共享组件",
+                    folderPath: normalized, ownershipRoot: normalized));
             }
         }
     }
 
-    private static void DiscoverServices(string install, IReadOnlyList<string> exeNames, (string Name, string Publisher) names,
-        Action<RegistryHive, RegistryView, string> addKey)
-    {
-        if (install.Length == 0 && exeNames.Count == 0 && names.Name.Length < 4) return;
-        const string services = @"SYSTEM\CurrentControlSet\Services";
-        try
-        {
-            using var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
-            using var root = baseKey.OpenSubKey(services);
-            if (root is null) return;
-            foreach (var name in root.GetSubKeyNames())
-            {
-                using var key = root.OpenSubKey(name);
-                if (key is null) continue;
-                var image = key.GetValue("ImagePath") as string;
-                if (ReferencesApp(image ?? "", install, exeNames, names)
-                    || ReferencesApp(name + ".exe", install, exeNames, names))
-                {
-                    addKey(RegistryHive.LocalMachine, RegistryView.Registry64, services + "\\" + name);
-                }
-            }
-        }
-        catch { }
-    }
-
-    private static void DiscoverProgIds(string install, IReadOnlyList<string> exeNames, (string Name, string Publisher) names,
-        Action<RegistryHive, RegistryView, string> addKey)
-    {
-        if (install.Length == 0 && exeNames.Count == 0) return;
-        var progIds = new List<(RegistryHive Hive, RegistryView View, string Key, string ProgId)>();
-        foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
-        {
-            const string classes = @"SOFTWARE\Classes";
-            try
-            {
-                using var baseKey = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
-                using var root = baseKey.OpenSubKey(classes);
-                if (root is null) continue;
-                foreach (var sub in root.GetSubKeyNames())
-                {
-                    if (sub.StartsWith('.')) continue;
-                    using var commandKey = root.OpenSubKey(sub + @"\shell\open\command");
-                    var command = commandKey?.GetValue(string.Empty) as string;
-                    if (command is not null && ReferencesApp(command, install, exeNames, names))
-                        progIds.Add((hive, RegistryView.Registry64, classes + "\\" + sub, sub));
-                }
-            }
-            catch { }
-        }
-
-        foreach (var progId in progIds)
-        {
-            addKey(progId.Hive, progId.View, progId.Key);
-            // 扩展名 -> ProgID 的映射：默认值等于该 ProgID。
-            try
-            {
-                using var baseKey = RegistryKey.OpenBaseKey(progId.Hive, progId.View);
-                using var classes = baseKey.OpenSubKey(@"SOFTWARE\Classes");
-                if (classes is not null)
-                {
-                    foreach (var ext in classes.GetSubKeyNames())
-                    {
-                        if (!ext.StartsWith('.')) continue;
-                        using var extKey = classes.OpenSubKey(ext);
-                        if (extKey?.GetValue(string.Empty) as string == progId.ProgId)
-                            addKey(progId.Hive, progId.View, @"SOFTWARE\Classes\" + ext);
-                    }
-                }
-
-                // HKCU\...\Explorer\FileExts\.ext\OpenWithProgids 里也可能引用。
-                using var fileExts = baseKey.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FileExts");
-                if (fileExts is not null)
-                {
-                    foreach (var ext in fileExts.GetSubKeyNames())
-                    {
-                        using var openWith = fileExts.OpenSubKey(ext + @"\OpenWithProgids");
-                        if (openWith is null) continue;
-                        if (openWith.GetValue(progId.ProgId) is not null)
-                            addKey(progId.Hive, progId.View, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FileExts\" + ext + @"\OpenWithProgids");
-                    }
-                }
-            }
-            catch { }
-        }
-    }
-
-    private static void DiscoverContextMenus(string install, IReadOnlyList<string> exeNames, (string Name, string Publisher) names,
-        Action<RegistryHive, RegistryView, string> addKey)
-    {
-        if (install.Length == 0 && exeNames.Count == 0) return;
-        foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
-        {
-            const string classes = @"SOFTWARE\Classes";
-            try
-            {
-                using var baseKey = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
-                using var root = baseKey.OpenSubKey(classes);
-                if (root is null) continue;
-
-                foreach (var scope in ContextMenuScopes)
-                {
-                    using var scopeKey = root.OpenSubKey(scope);
-                    if (scopeKey is null) continue;
-
-                    // 静态菜单项：...\shell\<verb>\command 默认值是可执行文件路径。
-                    if (scopeKey.OpenSubKey("shell") is { } shell)
-                    {
-                        using (shell)
-                        {
-                            foreach (var verb in shell.GetSubKeyNames())
-                            {
-                                using var commandKey = shell.OpenSubKey(verb + @"\command");
-                                var command = commandKey?.GetValue(string.Empty) as string;
-                                if (command is not null && ReferencesApp(command, install, exeNames, names))
-                                    addKey(hive, RegistryView.Registry64, classes + "\\" + scope + "\\shell\\" + verb);
-                            }
-                        }
-                    }
-
-                    // Shell 扩展：handler 默认值 = CLSID，再到 HKCR\CLSID 查 InprocServer32。
-                    if (scopeKey.OpenSubKey("shellex\\ContextMenuHandlers") is { } handlers)
-                    {
-                        using (handlers)
-                        {
-                            foreach (var handler in handlers.GetSubKeyNames())
-                            {
-                                using var handlerKey = handlers.OpenSubKey(handler);
-                                var clsid = handlerKey?.GetValue(string.Empty) as string;
-                                if (string.IsNullOrWhiteSpace(clsid)) continue;
-                                if (!ClsidUsesApp(clsid, install, exeNames, names)) continue;
-                                addKey(hive, RegistryView.Registry64, classes + "\\" + scope + "\\shellex\\ContextMenuHandlers\\" + handler);
-                                if (NormalizeClsid(clsid) is { } normalized)
-                                {
-                                    addKey(RegistryHive.ClassesRoot, RegistryView.Registry64, "CLSID\\" + normalized);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            catch { }
-        }
-    }
-
-    private static string? NormalizeClsid(string clsid)
-    {
-        var text = clsid.Trim();
-        if (!text.StartsWith('{')) text = "{" + text + "}";
-        return text.Length == 38 ? text : null;
-    }
-
-    private static bool ClsidUsesApp(string clsid, string install, IReadOnlyList<string> exeNames, (string Name, string Publisher) names)
-    {
-        var normalized = NormalizeClsid(clsid);
-        if (normalized is null) return false;
-        try
-        {
-            using var baseKey = RegistryKey.OpenBaseKey(RegistryHive.ClassesRoot, RegistryView.Registry64);
-            using var key = baseKey.OpenSubKey("CLSID\\" + normalized + @"\InprocServer32");
-            var server = key?.GetValue(string.Empty) as string;
-            return ReferencesApp(server ?? "", install, exeNames, names);
-        }
-        catch { return false; }
-    }
-
-    private static void DiscoverNotifications((string Name, string Publisher) names, IReadOnlyList<string> exeNames,
-        Action<RegistryHive, RegistryView, string> addKey)
-    {
-        const string settings = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Notifications\Settings";
-        try
-        {
-            using var baseKey = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
-            using var root = baseKey.OpenSubKey(settings);
-            if (root is null) return;
-            foreach (var aumid in root.GetSubKeyNames())
-            {
-                var matched = ReferencesApp(aumid, "", exeNames, names);
-                if (!matched && names.Name.Length >= 4)
-                {
-                    // 空发行商会让 Contains("") 命中一切，必须判空。
-                    matched = aumid.Contains(names.Name, StringComparison.OrdinalIgnoreCase)
-                              || (names.Publisher.Length >= 3 && aumid.Contains(names.Publisher, StringComparison.OrdinalIgnoreCase));
-                }
-                if (matched) addKey(RegistryHive.CurrentUser, RegistryView.Registry64, settings + "\\" + aumid);
-            }
-        }
-        catch { }
-    }
-
-    private static void DiscoverCompatAssistant(string install, IReadOnlyList<string> exeNames, (string Name, string Publisher) names,
-        Action<RegistryHive, RegistryView, string, string> addValue)
-    {
-        if (install.Length == 0 && exeNames.Count == 0 && names.Name.Length < 4) return;
-        const string store = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Compatibility Assistant\Store";
-        foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
-        {
-            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
-            {
-                try
-                {
-                    using var baseKey = RegistryKey.OpenBaseKey(hive, view);
-                    using var key = baseKey.OpenSubKey(store);
-                    if (key is null) continue;
-                    foreach (var valueName in key.GetValueNames())
-                    {
-                        if (string.IsNullOrWhiteSpace(valueName)) continue;
-                        if (ReferencesApp(valueName, install, exeNames, names))
-                            addValue(hive, view, store, valueName);
-                    }
-                }
-                catch { }
-            }
-        }
-    }
-
-    /// <summary>Windows 11 的托盘图标列表：HKCU\Control Panel\NotifyIconSettings\&lt;hash&gt;，值 ExecutablePath 指向程序。</summary>
-    private static void DiscoverNotifyIcons(string install, IReadOnlyList<string> exeNames, (string Name, string Publisher) names,
-        Action<RegistryHive, RegistryView, string> addKey)
-    {
-        const string path = @"Control Panel\NotifyIconSettings";
-        try
-        {
-            using var baseKey = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
-            using var root = baseKey.OpenSubKey(path);
-            if (root is null) return;
-            foreach (var sub in root.GetSubKeyNames())
-            {
-                using var key = root.OpenSubKey(sub);
-                if (key is null) continue;
-                var exe = ExpandKnownFolders(key.GetValue("ExecutablePath") as string);
-                if (exe is null) continue;
-                if (ReferencesApp(exe, install, exeNames, names))
-                    addKey(RegistryHive.CurrentUser, RegistryView.Registry64, path + "\\" + sub);
-            }
-        }
-        catch { }
-    }
-
-    /// <summary>任务栏/开始菜单里指向该程序的快捷方式。</summary>
-    private static IEnumerable<string> DiscoverShortcuts(string install, IReadOnlyList<string> exeNames, (string Name, string Publisher) names)
+    /// <summary>四个实际参与名称匹配的 Shell 数据根；ProgramData 为本次明确要求的补充项。</summary>
+    internal static IReadOnlyList<string> GetDataRoots()
     {
         var roots = new List<string>();
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        var programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-        if (appData.Length > 0)
+        void Add(string path)
         {
-            roots.Add(Path.Combine(appData, "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar"));
-            roots.Add(Path.Combine(appData, "Microsoft", "Windows", "Start Menu", "Programs"));
+            var normalized = NormalizePath(path);
+            if (normalized.Length == 0) return;
+            if (!roots.Contains(normalized, StringComparer.OrdinalIgnoreCase)) roots.Add(normalized);
         }
-        if (programData.Length > 0)
-            roots.Add(Path.Combine(programData, "Microsoft", "Windows", "Start Menu", "Programs"));
 
-        foreach (var root in roots)
+        Add(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+        Add(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
+        Add(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        Add(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
+        var drive = Path.GetPathRoot(Environment.SystemDirectory);
+        if (!string.IsNullOrWhiteSpace(drive))
         {
-            if (!Directory.Exists(root)) continue;
-            string[] files;
-            try { files = Directory.GetFiles(root, "*.lnk", SearchOption.AllDirectories); }
-            catch { continue; }
-            foreach (var file in files)
-            {
-                var target = ResolveShortcut(file);
-                if (target is not null && ReferencesApp(target, install, exeNames, names))
-                {
-                    yield return file;
-                    continue;
-                }
-                // 目标读不到时，退一步只认「文件名恰好是程序名」的快捷方式。
-                var stem = Path.GetFileNameWithoutExtension(file);
-                if (target is null && names.Name.Length >= 4 && stem.Equals(names.Name, StringComparison.OrdinalIgnoreCase))
-                    yield return file;
-            }
+            // 极少数服务账户拿不到 KnownFolder 时，仍显式纳入系统盘的 ProgramData。
+            if (!roots.Any(r => r.EndsWith("\\ProgramData", StringComparison.OrdinalIgnoreCase)))
+                Add(Path.Combine(drive, "ProgramData"));
         }
+        return roots;
     }
 
-    // ---- 解析 .lnk 目标（IShellLink + IPersistFile，最小 vtable：GetPath / Load 都是各自接口的第一个方法） ----
-    [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IShellLinkW
+    internal static string NormalizePath(string? value)
     {
-        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder file, int maxPath, IntPtr data, uint flags);
-    }
-
-    [ComImport, Guid("0000010b-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IPersistFile
-    {
-        void GetClassID(out Guid classId);
-        void Load([MarshalAs(UnmanagedType.LPWStr)] string fileName, uint mode);
-    }
-
-    private static string? ResolveShortcut(string path)
-    {
+        if (string.IsNullOrWhiteSpace(value)) return "";
+        var text = Environment.ExpandEnvironmentVariables(value.Trim().Trim('"'));
+        if (text.Length == 0) return "";
         try
         {
-            var type = Type.GetTypeFromCLSID(new Guid("00021401-0000-0000-C000-000000000046"));
-            if (type is null) return null;
-            var link = (IShellLinkW)Activator.CreateInstance(type)!;
-            ((IPersistFile)link).Load(path, 0);
-            var buffer = new System.Text.StringBuilder(1024);
-            link.GetPath(buffer, buffer.Capacity, IntPtr.Zero, 0);
-            var text = buffer.ToString();
-            return string.IsNullOrWhiteSpace(text) ? null : text;
+            var full = Path.GetFullPath(text);
+            var root = Path.GetPathRoot(full) ?? "";
+            return full.Length > root.Length ? full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) : full;
         }
-        catch
-        {
-            return null;
-        }
+        catch { return ""; }
     }
 
-    private static IEnumerable<string> BuildFolderCandidates((string Name, string Publisher) names, string installLocation)
+    private static IReadOnlyList<string> BuildExeNames(AppItem item)
     {
-        var candidates = new List<string>();
-        if (!string.IsNullOrWhiteSpace(installLocation)) candidates.Add(installLocation);
-
-        foreach (var root in AppDataRoots(includeAllUsers: true).Concat(SharedRoots()))
-        {
-            if (string.IsNullOrWhiteSpace(root)) continue;
-            if (names.Publisher.Length > 0)
-                candidates.Add(Path.Combine(root, names.Publisher, names.Name));
-            candidates.Add(Path.Combine(root, names.Name));
-            // 厂商目录常常只取首词（O&O Software GmbH → O&O）。
-            var word = FirstWord(names.Publisher);
-            if (word.Length >= 2 && !word.Equals(names.Publisher, StringComparison.OrdinalIgnoreCase))
-                candidates.Add(Path.Combine(root, word));
-        }
-
-        return candidates.Where(path => IsSafeFolder(path));
+        var result = new List<string>();
+        foreach (var raw in new[] { item.Arp?.DisplayIcon, item.Arp?.UninstallString, item.Arp?.QuietUninstallString })
+            AddExecutableName(result, raw);
+        return result;
     }
 
-    private static IEnumerable<string> SharedRoots()
+    internal static void AddExecutableName(ICollection<string> result, string? raw)
     {
-        yield return Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        yield return Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-        yield return Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        if (string.IsNullOrWhiteSpace(raw)) return;
+        var file = Path.GetFileName(ResiduePathEvidence.TryExtractExecutable(raw));
+        if (file.Length == 0) file = Path.GetFileName(raw.Trim().Trim('"').Split(',')[0].Trim());
+        if (!file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return;
+        if (GenericExeNames.Contains(file)) return;
+        if (!result.Contains(file, StringComparer.OrdinalIgnoreCase)) result.Add(file);
     }
 
-    /// <summary>所有用户的 AppData（Local/Roaming/LocalLow/Programs），公共目录由 SharedRoots 负责。</summary>
-    private static IEnumerable<string> AppDataRoots(bool includeAllUsers)
+    internal static bool IsStrongNameMatch(string left, string right)
     {
-        var current = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (!string.IsNullOrWhiteSpace(current))
-        {
-            yield return Path.Combine(current, "AppData", "Local");
-            yield return Path.Combine(current, "AppData", "Roaming");
-            yield return Path.Combine(current, "AppData", "LocalLow");
-            yield return Path.Combine(current, "AppData", "Local", "Programs");
-        }
-        if (!includeAllUsers) yield break;
-
-        var systemDrive = Path.GetPathRoot(current) ?? "C:\\";
-        var users = Path.Combine(systemDrive, "Users");
-        string[] profiles;
-        try { profiles = Directory.GetDirectories(users); }
-        catch { yield break; }
-        foreach (var profile in profiles)
-        {
-            var name = Path.GetFileName(profile);
-            if (name.Equals("Public", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("Default", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("Default User", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("All Users", StringComparison.OrdinalIgnoreCase))
-                continue;
-            yield return Path.Combine(profile, "AppData", "Local");
-            yield return Path.Combine(profile, "AppData", "Roaming");
-            yield return Path.Combine(profile, "AppData", "LocalLow");
-            yield return Path.Combine(profile, "AppData", "Local", "Programs");
-        }
+        if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right)) return false;
+        if (left.Trim().Equals(right.Trim(), StringComparison.OrdinalIgnoreCase)) return true;
+        var a = NormalizeNameKey(left);
+        var b = NormalizeNameKey(right);
+        return a.Length >= 2 && a.Equals(b, StringComparison.Ordinal);
     }
 
-    private static bool IsSafeFolder(string path)
+    /// <summary>
+    /// Geek 的模糊层是带长度门槛的双向包含，用词缀式名称容纳“Chrome / Google Chrome”。
+    /// 这里只用于选择待核对的数据目录候选，并要求较短方至少 4 字符且满足长度比例或完整词元包含。
+    /// </summary>
+    internal static bool IsFuzzyNameMatch(string alias, string entry)
     {
-        if (string.IsNullOrWhiteSpace(path)) return false;
-        string full;
-        try { full = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar); } catch { return false; }
-        if (full.Length < 8) return false;
+        var a = NormalizeNameKey(alias);
+        var b = NormalizeNameKey(entry);
+        if (a.Length < 4 || b.Length < 4 || a.Equals(b, StringComparison.Ordinal)) return false;
+        var shorter = a.Length <= b.Length ? a : b;
+        var longer = a.Length > b.Length ? a : b;
+        if (!longer.Contains(shorter, StringComparison.Ordinal)) return false;
+        if (shorter.Length * 5 >= longer.Length * 3) return true;
+        return ContainsWholeWord(alias, entry) || ContainsWholeWord(entry, alias);
+    }
 
-        var roots = SharedRoots().Concat(AppDataRoots(includeAllUsers: true))
-            .Where(root => !string.IsNullOrWhiteSpace(root))
-            .Select(root => Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar))
-            .ToArray();
-        return roots.Any(root => full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                                 && full.Length > root.Length + 1);
+    private static bool ContainsWholeWord(string longer, string shorter)
+    {
+        var words = Regex.Matches(longer, @"[\p{L}\p{N}]+").Select(m => m.Value).Where(w => w.Length >= 3).ToList();
+        var target = Regex.Matches(shorter, @"[\p{L}\p{N}]+").Select(m => m.Value).ToList();
+        if (target.Count == 0) return false;
+        for (var i = 0; i + target.Count <= words.Count; i++)
+        {
+            var same = true;
+            for (var j = 0; j < target.Count; j++)
+                if (!words[i + j].Equals(target[j], StringComparison.OrdinalIgnoreCase)) { same = false; break; }
+            if (same) return true;
+        }
+        return false;
+    }
+
+    internal static string NormalizeNameKey(string value)
+    {
+        var builder = new System.Text.StringBuilder(value.Length);
+        foreach (var c in value)
+            if (char.IsLetterOrDigit(c)) builder.Append(char.ToLowerInvariant(c));
+        return builder.ToString();
+    }
+
+    internal static bool IsGenericExeName(string fileName) => GenericExeNames.Contains(fileName);
+
+    private static bool IsReservedDirectoryName(string name) => ReservedDirectoryNames.Contains(name.Trim());
+
+    private static string Clean(string value)
+    {
+        var text = value.Trim();
+        var cut = text.IndexOf(" (", StringComparison.Ordinal);
+        if (cut > 0) text = text[..cut];
+        foreach (var suffix in new[] { " x64", " x86", " 64-bit", " 32-bit" })
+            if (text.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) text = text[..^suffix.Length];
+        foreach (var c in Path.GetInvalidFileNameChars()) text = text.Replace(c, '_');
+        return text.Trim().TrimEnd('.');
+    }
+
+    private static IReadOnlyList<string> BuildProductAliases(string name, string publisher, IReadOnlyList<string> exeNames)
+    {
+        var result = new List<string>();
+        void Add(string? alias)
+        {
+            var text = alias?.Trim().Trim('"');
+            if (string.IsNullOrWhiteSpace(text)) return;
+            if (GenericProductAliases.Contains(text)) return;
+            if (NormalizeNameKey(text).Length < 2) return;
+            if (!result.Contains(text, StringComparer.OrdinalIgnoreCase)) result.Add(text);
+        }
+
+        foreach (var raw in new[] { name, Clean(name) })
+        {
+            Add(raw);
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            var versionTrimmed = VersionSuffix.Replace(raw.Trim(), "").Trim();
+            Add(versionTrimmed);
+            // 去掉发行商前缀：Google Chrome → Chrome，Teams 等二级产品目录即可精确匹配。
+            foreach (var vendor in GetPublisherAliases(publisher))
+            {
+                foreach (var candidate in new[] { raw.Trim(), versionTrimmed })
+                {
+                    if (candidate.StartsWith(vendor + " ", StringComparison.OrdinalIgnoreCase))
+                        Add(candidate[vendor.Length..].Trim());
+                }
+            }
+        }
+        foreach (var exe in exeNames)
+        {
+            var stem = Path.GetFileNameWithoutExtension(exe);
+            if (stem.Length >= 3) Add(stem);
+        }
+        return result;
+    }
+
+    private static IReadOnlyList<string> GetPublisherAliases(string publisher)
+    {
+        var result = new List<string>();
+        var clean = Clean(publisher);
+        if (clean.Length < 3) return result;
+        if (clean.Equals("Microsoft", StringComparison.OrdinalIgnoreCase)
+            || clean.Equals("Microsoft Corporation", StringComparison.OrdinalIgnoreCase)) return result;
+        void Add(string value)
+        {
+            value = value.Trim();
+            if (value.Length >= 3 && !result.Contains(value, StringComparer.OrdinalIgnoreCase)) result.Add(value);
+        }
+        Add(clean);
+        var legalTrimmed = Regex.Replace(clean, @"\s+(?:GmbH|Inc\.?|Ltd\.?|LLC|Corp\.?|Corporation|Co\.?|Limited|Software|Technologies)\b.*$", "", RegexOptions.IgnoreCase).Trim();
+        Add(legalTrimmed);
+        var first = legalTrimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+        if (first.Length >= 3 && !first.Equals("The", StringComparison.OrdinalIgnoreCase)) Add(first);
+        return result;
+    }
+
+    private static readonly HashSet<string> HostAliasStopWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "www", "com", "net", "org", "co", "cn", "uk", "jp", "de", "fr", "io", "info", "biz",
+        "gov", "edu", "app", "global", "site", "online",
+    };
+
+    /// <summary>
+    /// 外壳登记名常是厂商域名品牌（如 XunleiBHO），不一定等于 ARP 的中文产品名或 exe 名。
+    /// 只从卸载项公开的官方网址取域名标签作为补充归属证据；非 http/https 或泛用主机标签一律忽略。
+    /// </summary>
+    private static IReadOnlyList<string> BuildOwnershipAliases(IReadOnlyList<string> productAliases, string infoUrl)
+    {
+        var result = new List<string>(productAliases);
+        if (string.IsNullOrWhiteSpace(infoUrl)) return result;
+        if (!Uri.TryCreate(infoUrl.Trim(), UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)) return result;
+        foreach (var raw in uri.Host.Split('.', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var label = raw.Trim();
+            var normalized = NormalizeNameKey(label);
+            if (normalized.Length < 3 || normalized.Length > 48 || HostAliasStopWords.Contains(normalized)) continue;
+            if (!normalized.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9')) continue;
+            if (!result.Contains(label, StringComparer.OrdinalIgnoreCase)) result.Add(label);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// 孤儿外壳登记没有服务器路径可核验，名称证据必须从标签开头锚定并保留品牌词边界：
+    /// 迅雷→迅雷下载、Thunder→ThunderPlayShell/ThunderExt、Xunlei→XunleiBHO 命中；
+    /// Thunder→Thunderbird 或任意中间包含不命中。完整合法厂商名（含公司后缀）同样受支持。
+    /// </summary>
+    private static bool IsOwnedShellLabel(ScanPlan plan, string label)
+    {
+        var text = label.Trim().Trim('"');
+        if (text.Length < 2) return false;
+        var normalizedText = NormalizeNameKey(text);
+        if (normalizedText.Length < 2) return false;
+        foreach (var rawAlias in plan.OwnershipAliases)
+        {
+            var alias = rawAlias.Trim().Trim('"');
+            if (alias.Length < 2) continue;
+            var normalizedAlias = NormalizeNameKey(alias);
+            if (normalizedAlias.Length < 2) continue;
+            if (normalizedText.Equals(normalizedAlias, StringComparison.Ordinal)) return true;
+            if (!text.StartsWith(alias, StringComparison.OrdinalIgnoreCase)) continue;
+            var remainder = text[alias.Length..];
+            if (remainder.Length == 0) return true;
+            // 域名标签以小写保存，但外壳注册名会改成 XunleiBHO 这样的词首大写形式。
+            if (alias.All(c => c < 128))
+            {
+                if (remainder[0] is >= 'A' and <= 'Z') return true;
+            }
+            else return true;
+        }
+        return false;
     }
 
     private static string RegistryDisplayPath(RegistryHive hive, RegistryView view, string subKey)
@@ -791,80 +776,66 @@ public static class ResidualScanner
         return "Computer\\" + name + "\\" + subKey + " (" + bits + " 位)";
     }
 
-    private static bool RegistryExists(RegistryHive hive, RegistryView view, string subKey)
+    private sealed class ScanPlan
     {
-        try
+        public ScanPlan(ResidueTarget target)
         {
-            using var baseKey = RegistryKey.OpenBaseKey(hive, view);
-            using var key = baseKey.OpenSubKey(subKey);
-            return key is not null;
+            Target = target;
+            OwnerId = target.OwnerId;
+            OwnerName = target.Name;
+            InstallLocation = NormalizePath(target.InstallLocation);
+            ExeNames = target.ExeNames;
+            RawPublisher = target.Publisher;
+            PublisherAliases = GetPublisherAliases(target.Publisher);
+            ProductAliases = BuildProductAliases(target.Name, target.Publisher, target.ExeNames);
+            OwnershipAliases = BuildOwnershipAliases(ProductAliases, target.InfoUrl);
         }
-        catch { return false; }
+
+        public ResidueTarget Target { get; }
+        public string OwnerId { get; }
+        public string OwnerName { get; }
+        public string InstallLocation { get; }
+        public IReadOnlyList<string> ExeNames { get; }
+        public string RawPublisher { get; }
+        public IReadOnlyList<string> PublisherAliases { get; }
+        public IReadOnlyList<string> ProductAliases { get; }
+        public IReadOnlyList<string> OwnershipAliases { get; }
+
+        public ResidueItem Item(ResidueKind kind, string display, ResidueSource source,
+            ResidueConfidence confidence, string reason, string folderPath = "", string filePath = "",
+            RegistryHive hive = default, RegistryView view = default, string subKey = "", string valueName = "",
+            bool required = false, string ownershipRoot = "") => new()
+        {
+            Kind = kind, DisplayPath = display, FolderPath = folderPath, FilePath = filePath,
+            OwnershipRoot = ownershipRoot,
+            Hive = hive, View = view, SubKey = subKey, ValueName = valueName,
+            Source = source, Confidence = confidence, Reason = reason,
+            OwnerId = OwnerId, OwnerName = OwnerName, IsRequired = required,
+        };
     }
 
-    private static bool RegistryValueExists(RegistryHive hive, RegistryView view, string subKey, string valueName)
+    private sealed class CandidateCollector
     {
-        try
-        {
-            using var baseKey = RegistryKey.OpenBaseKey(hive, view);
-            using var key = baseKey.OpenSubKey(subKey);
-            if (key is null) return false;
-            return key.GetValue(valueName) is not null;
-        }
-        catch { return false; }
-    }
+        private readonly Dictionary<string, ResidueItem> _items = new(StringComparer.OrdinalIgnoreCase);
 
-    private static bool IsAdministrator()
-    {
-        try
+        public void Add(ResidueItem item)
         {
-            using var identity = WindowsIdentity.GetCurrent();
-            return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
-        }
-        catch { return false; }
-    }
-
-    /// <summary>托盘图标里的路径常写成 {已知文件夹 GUID}\子目录\xxx.exe，先还原成绝对路径。</summary>
-    private static string? ExpandKnownFolders(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path)) return null;
-        var text = path.Trim();
-        if (text.StartsWith('{') && text.IndexOf('}') is var end && end > 0)
-        {
-            var guid = text[1..end];
-            var rest = text[(end + 1)..].TrimStart('\\');
-            var folder = guid.ToUpperInvariant() switch
+            var key = item.Kind switch
             {
-                "1AC14E77-02E7-4E5D-B744-2EB1AE5198B7" => Environment.GetFolderPath(Environment.SpecialFolder.System),
-                "6D809377-6AF0-444B-8957-A3773F02200E" => Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-                "7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E" => Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-                "F1B32785-6FBA-4FCF-9D55-7B8E7F157091" => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "3EB685DB-65F9-4CF6-A03A-E3EF65729F3D" => Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "5E6C858F-0E22-4760-9AFE-EA3317B67173" => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                "B4BFCC3A-DB2C-424C-B029-7FE99A87C641" => Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
-                _ => null,
+                ResidueKind.Folder => "D|" + item.FolderPath,
+                ResidueKind.File => "F|" + item.FilePath,
+                ResidueKind.Registry => $"K|{(int)item.Hive}|{(int)item.View}|{item.SubKey}",
+                _ => $"V|{(int)item.Hive}|{(int)item.View}|{item.SubKey}|{item.ValueName}",
             };
-            if (folder is null) return text;
-            return Path.Combine(folder, rest);
+            if (!_items.TryGetValue(key, out var existing)) { _items[key] = item; return; }
+            // 同一物理对象有多条证据时，保留更强的一条，但不要丢掉强制卸载的必需标记。
+            if (existing.IsRequired && !item.IsRequired) return;
+            if (item.IsRequired
+                || existing.OwnershipRoot.Length == 0 && item.OwnershipRoot.Length > 0
+                || existing.Confidence == ResidueConfidence.Medium && item.Confidence == ResidueConfidence.High)
+                _items[key] = item;
         }
-        return text;
-    }
 
-    private static string FirstWord(string value)
-    {
-        var text = value.Trim();
-        var space = text.IndexOf(' ');
-        return space > 0 ? text[..space] : text;
-    }
-
-    private static string Clean(string value)
-    {
-        var text = value.Trim();
-        var cut = text.IndexOf(" (", StringComparison.Ordinal);
-        if (cut > 0) text = text[..cut];
-        foreach (var suffix in new[] { " x64", " x86", " (x64)", " (x86)", " 64-bit", " 32-bit" })
-            if (text.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) text = text[..^suffix.Length];
-        foreach (var c in Path.GetInvalidFileNameChars()) text = text.Replace(c, '_');
-        return text.Trim().TrimEnd('.');
+        public IReadOnlyList<ResidueItem> Items => _items.Values.ToList();
     }
 }

@@ -615,20 +615,9 @@ public sealed partial class AppsWorkspace : UserControl
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
 
-        var deleted = 0;
-        foreach (var item in dialog.Selected)
-        {
-            try
-            {
-                ResidualScanner.Delete(item);
-                deleted++;
-            }
-            catch (Exception ex)
-            {
-                StatusText.Text = ex.Message;
-            }
-        }
-        StatusText.Text = string.Format(Loc.Get("L.Apps.ResidueDeleted"), deleted);
+        // 只有真实删除、原本不存在、登记重启、失败、安全拒绝分别计数，不把“尝试过”当作已清理。
+        var removal = await ResidueRemovalEngine.RemoveAsync(dialog.Selected.ToList(), CancellationToken.None);
+        StatusText.Text = removal.Summary;
     }
 
     private async void ForceDelete_Click(object sender, RoutedEventArgs e)
@@ -638,9 +627,9 @@ public sealed partial class AppsWorkspace : UserControl
         if (!await ConfirmAsync(string.Format(Loc.Get("L.Apps.ConfirmForceDelete"), items.Count), Loc.Get("L.Apps.ForceDelete")))
             return;
         // 强制删除：先把与程序关联的文件/注册表项全部扫出来，列在一个对话框里确认，再一次删干净。
-        var snapshots = items.Select(app => (App: app, Snapshot: ResidualScanner.Capture(app))).ToList();
-        var residue = new List<ResidueItem>();
-        foreach (var (_, snapshot) in snapshots) residue.AddRange(ResidualScanner.Scan(snapshot));
+        var plans = items.Select(app => (App: app, Snapshot: ResidualScanner.Capture(app))).ToList();
+        var scanned = plans.Select(entry => (entry.App, Residue: ResidualScanner.Scan(entry.Snapshot).ToList())).ToList();
+        var residue = scanned.SelectMany(entry => entry.Residue).ToList();
         foreach (var item in residue) item.IsSelected = true;
 
         var selected = new List<ResidueItem>();
@@ -658,30 +647,19 @@ public sealed partial class AppsWorkspace : UserControl
         var success = 0;
         try
         {
-            var removed = 0;
-            foreach (var residueItem in selected)
+            // 所选残留只在这里交给统一执行器一次；随后每个应用仍由 ForceDelete 保证安装目录与 ARP 必需项进入计划。
+            var total = new ResidueRemovalResult();
+            foreach (var (app, scannedResidue) in scanned)
             {
-                try
+                var report = await AppsEngine.ForceDeleteWithReportAsync(app, scannedResidue, CancellationToken.None);
+                if (report.Result.Success) success++;
+                if (report.Removal != null)
                 {
-                    ResidualScanner.Delete(residueItem);
-                    removed++;
-                }
-                catch (Exception ex)
-                {
-                    StatusText.Text = ex.Message;
+                    total.Attempts.AddRange(report.Removal.Attempts);
+                    total.Cancelled |= report.Removal.Cancelled;
                 }
             }
-
-            foreach (var item in items)
-            {
-                var result = await AppsEngine.ForceDeleteAsync(item);
-                if (result.Success) success++;
-                else StatusText.Text = result.Output;
-            }
-
-            StatusText.Text = residue.Count > 0
-                ? string.Format(Loc.Get("L.Apps.ResidueDeleted") + "  ·  " + Loc.Get("L.Apps.RemovedCount"), removed, success, items.Count)
-                : string.Format(Loc.Get("L.Apps.RemovedCount"), success, items.Count);
+            StatusText.Text = $"强制卸载：{success}/{items.Count} 个应用完成。{total.Summary}";
         }
         catch (Exception ex)
         {

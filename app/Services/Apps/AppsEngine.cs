@@ -384,21 +384,34 @@ public static class AppsEngine
              string.Equals(package.VersionString, "Unknown", StringComparison.OrdinalIgnoreCase));
     }
 
-    public static Task<AppOperationResult> ForceDeleteAsync(AppItem item, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// 强制卸载 = 结束该安装目录下的进程 + 执行同一份残留删除引擎。
+    /// scannedResidue 应是 Capture/Scan 得到的全部候选；其中 IsSelected 或 IsRequired 的项才执行。
+    /// 返回成功仅当没有失败、安全拒绝或取消；被占用而登记重启后删除的项单列，不伪报为已删除。
+    /// </summary>
+    public static async Task<AppOperationResult> ForceDeleteAsync(AppItem item, IReadOnlyList<ResidueItem>? scannedResidue = null,
+        CancellationToken cancellationToken = default)
+        => (await ForceDeleteWithReportAsync(item, scannedResidue, cancellationToken)).Result;
+
+    public sealed record ForceDeleteReport(AppOperationResult Result, ResidueRemovalResult? Removal);
+
+    public static Task<ForceDeleteReport> ForceDeleteWithReportAsync(AppItem item, IReadOnlyList<ResidueItem>? scannedResidue = null,
+        CancellationToken cancellationToken = default)
     {
         return Task.Run(() =>
         {
             var log = new StringBuilder();
             try
             {
-                if (!string.IsNullOrWhiteSpace(item.InstallLocation) && Directory.Exists(item.InstallLocation))
+                var installLocation = ResiduePathEvidence.Normalize(item.InstallLocation);
+                if (installLocation.Length > 0 && Directory.Exists(installLocation) && ResiduePolicy.IsSafeFolder(installLocation))
                 {
                     foreach (var process in Process.GetProcesses())
                     {
                         try
                         {
                             var path = process.MainModule?.FileName;
-                            if (path != null && path.StartsWith(item.InstallLocation, StringComparison.OrdinalIgnoreCase))
+                            if (path != null && ResiduePathEvidence.IsWithin(path, installLocation))
                             {
                                 process.Kill(entireProcessTree: true);
                                 log.AppendLine("已结束进程 " + process.ProcessName);
@@ -407,40 +420,40 @@ public static class AppsEngine
                         catch { }
                     }
                 }
-                if (!string.IsNullOrWhiteSpace(item.InstallLocation) && Directory.Exists(item.InstallLocation))
+
+                IReadOnlyList<ResidueItem> candidates;
+                if (scannedResidue == null)
                 {
-                    try
-                    {
-                        ResidualScanner.Delete(new ResidueItem
-                        {
-                            Kind = ResidueKind.Folder,
-                            FolderPath = item.InstallLocation,
-                            DisplayPath = item.InstallLocation
-                        });
-                        log.AppendLine("已删除文件夹 " + item.InstallLocation);
-                    }
-                    catch (Exception ex)
-                    {
-                        log.AppendLine("文件夹删除失败：" + ex.Message);
-                    }
+                    var snapshot = ResidualScanner.Capture(item);
+                    candidates = ResidualScanner.Scan(snapshot);
                 }
-                if (item.Arp is { } arp)
+                else
                 {
-                    try
-                    {
-                        DeleteArpEntry(arp);
-                        log.AppendLine("已删除注册表项 " + arp.RegistryPath);
-                    }
-                    catch (Exception ex)
-                    {
-                        log.AppendLine("注册表删除失败：" + ex.Message);
-                    }
+                    candidates = scannedResidue;
                 }
-                return new AppOperationResult(true, 0, log.ToString(), "Success");
+
+                var selected = candidates.Where(x => x.IsSelected || x.IsRequired).ToList();
+                // 必需对象必须进入计划：即使调用方只转交了勾选项，也从同一份扫描结果把它们补回。
+                if (scannedResidue != null)
+                {
+                    foreach (var required in candidates.Where(x => x.IsRequired))
+                        if (!selected.Contains(required)) selected.Add(required);
+                }
+                if (selected.Count == 0 && scannedResidue != null)
+                {
+                    // UI 的多应用计划必须保留各自的候选；如果过滤后为空，说明用户没有选择任何东西，而本应用也没有必需对象。
+                    log.AppendLine("[ForceDelete] 没有可执行的卸载对象。");
+                    return new ForceDeleteReport(new AppOperationResult(false, -1, log.ToString(), "Failure"), null);
+                }
+
+                var removal = ResidueRemovalEngine.RemoveMany(selected, cancellationToken);
+                foreach (var line in removal.ToLogLines()) log.AppendLine(line);
+                var verdict = removal.Cancelled ? "Canceled" : removal.Success ? "Success" : "Failure";
+                return new ForceDeleteReport(new AppOperationResult(removal.Success, removal.Success ? 0 : -1, log.ToString(), verdict), removal);
             }
             catch (Exception ex)
             {
-                return new AppOperationResult(false, -1, log.ToString() + ex.Message, "Failure");
+                return new ForceDeleteReport(new AppOperationResult(false, -1, log.ToString() + ex.Message, "Failure"), null);
             }
         }, cancellationToken);
     }

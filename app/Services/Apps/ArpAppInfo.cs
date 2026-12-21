@@ -13,7 +13,8 @@ public sealed record ArpAppInfo(
     string InstallLocation,
     string UninstallString,
     string QuietUninstallString,
-    string DisplayIcon)
+    string DisplayIcon,
+    string UrlInfoAbout = "")
 {
     public string HiveName => Hive == RegistryHive.LocalMachine ? "HKLM" : "HKCU";
     public string ViewName => View == RegistryView.Registry32 ? "32" : "64";
@@ -51,6 +52,7 @@ public sealed record ArpAppInfo(
             key.GetValue("InstallLocation") as string ?? package.InstallLocation ?? "",
             key.GetValue("UninstallString") as string ?? "",
             key.GetValue("QuietUninstallString") as string ?? "",
-            key.GetValue("DisplayIcon") as string ?? "");
+            key.GetValue("DisplayIcon") as string ?? "",
+            key.GetValue("URLInfoAbout") as string ?? "");
     }
 }

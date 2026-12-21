@@ -16,7 +16,7 @@ DeepSeekCHAN is a **Windows All-in-One Toolkit**: disk cleanup, registry cleanup
 | Disk cleanup | Dism++ rule set with expert entries, differential engine and CompactOS |
 | Registry cleanup | Scan and remove invalid registry entries |
 | Driver management | Driver Store enumeration / install / delete / export (DriverStore Explorer based) |
-| Applications | Multi package manager support via UniGetUI (WinGet, Scoop, Chocolatey, Npm, Pip, Cargo, …) |
+| Applications | Multi package manager support via UniGetUI (WinGet, Scoop, Chocolatey, Npm, Pip, Cargo, …); forced uninstall and evidence-based residue cleanup for files, shortcuts, registry entries and orphaned shell-extension registrations |
 | Windows features / updates / power plans | DISM and system API wrappers |
 | Deployment / Imaging | Image deployment and ISO/ESD handling |
 | Advanced run | Launch programs elevated or as another user |

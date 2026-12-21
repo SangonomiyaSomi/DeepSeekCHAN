@@ -16,7 +16,7 @@ DeepSeekCHAN 是一个 **Windows All-in-One Toolkit（全能工具箱）**：磁
 | 磁盘清理 | Dism++ 规则，支持专家条目、差异引擎、CompactOS |
 | 注册表清理 | 扫描并清理无效注册表项 |
 | 驱动程序管理 | 驱动枚举/安装/删除/导出（基于 DriverStore Explorer） |
-| 应用程序管理 | 多包管理器（WinGet / Scoop / Chocolatey / Npm / Pip / Cargo …，基于 UniGetUI） |
+| 应用程序管理 | 多包管理器（WinGet / Scoop / Chocolatey / Npm / Pip / Cargo …，基于 UniGetUI）；应用强制卸载与带来源证据的残留清理，覆盖文件、快捷方式、注册表及孤立的 Shell 扩展登记 |
 | Windows 功能 / 更新 / 电源计划 | DISM 与系统接口封装 |
 | 部署管理 / 映像管理 | 镜像部署与 ISO/ESD 相关操作 |
 | 高级运行 | 以提权或指定用户身份启动程序 |
