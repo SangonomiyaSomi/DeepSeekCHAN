@@ -2,7 +2,7 @@
 
 [English](README.md) | **简体中文**
 
-DeepSeekCHAN 是一个 **Windows All-in-One Toolkit（全能工具箱）**：磁盘清理、注册表清理、驱动管理、应用程序管理、Windows 功能/更新/电源计划、部署、映像、自研 NTFS 碎片整理引擎与详细硬件信息，全部集中在一个 Fluent（WinUI 3）界面里，配自绘 Mica 标题栏。
+DeepSeekCHAN 是一个 **全能工具箱**：硬件信息、碎片整理、磁盘清理、注册表清理、驱动管理、应用程序管理、Windows 功能/更新/电源计划、部署、映像，全部集中在一个 Fluent（WinUI 3）界面里，配自绘 Mica 标题栏。
 
 > 完全免费，禁止商用。
 
@@ -81,8 +81,8 @@ temp/                 本地临时脚本与截图（git 忽略）
 > GitHub 的“贡献者”列表由 Git 提交作者生成，只能列出 GitHub 账号；未提交代码但参与协作的工具与模型在此致谢。
 
 - 清理条目数据来自 [Dism++](https://github.com/Chuyu-Team/Dism-Multi-language)
-- 包管理器逻辑来自 [UniGetUI](https://github.com/marticliment/UniGetUI)
 - 驱动管理基于 [DriverStore Explorer](https://github.com/lostindark/DriverStoreExplorer)（GPL-2.0）
+- 包管理器逻辑来自 [UniGetUI](https://github.com/marticliment/UniGetUI)
 - 图标与立绘版权归原作者所有
 
 本项目代码：个人使用免费，禁止商用，不提供担保。详见 [LICENSE](LICENSE)。
