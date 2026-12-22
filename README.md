@@ -1,43 +1,44 @@
-# DeepSeekCHAN — Windows All-in-One Toolkit
+# DeepSeekCHAN — Windows 全能工具箱
 
-**English** | [简体中文](README.zh-CN.md)
+**简体中文** | [English](README.en.md)
 
-DeepSeekCHAN is a **Windows All-in-One Toolkit**: hardware information, disk cleanup, registry cleanup, driver management, application management, Windows features / updates / power plans, deployment, imaging — all in a single Fluent (WinUI 3) application with a custom Mica title bar.
+DeepSeekCHAN 是一个**全能工具箱**：硬件信息、碎片整理、磁盘清理、注册表清理、驱动管理、应用程序管理、Windows 功能/更新/电源计划、部署、映像，全在一个 WinUI 3 界面里，配自绘 Mica 标题栏。
 
-> Free for personal use. Commercial use is prohibited.
+! 这可是**女仆大肥鱼**来打扫你的电脑欸 !
 
-## Modules
+> 完全免费，禁止商用。
 
-| Module | Description |
+## 功能
+
+| 模块 | 说明 |
 |---|---|
-| Home | Landing page with mascot and greeting |
-| Hardware info | CPU (processor / mainboard / memory / SPD), disks (NVMe & ATA SMART, USB bridges), GPU (graphics card / sensors / advanced sections matching GPU-Z) |
-| Defragmentation | Three engines — Windows (defrag.exe), O&O Defrag (optional, bring your own files), DSH (built-in NTFS cluster mover with 7 methods) — plus a live cluster map |
-| Disk cleanup | Dism++ rule set with expert entries, differential engine and CompactOS |
-| Registry cleanup | Scan and remove invalid registry entries |
-| Driver management | Driver Store enumeration / install / delete / export (DriverStore Explorer based) |
-| Applications | Multi package manager support via UniGetUI (WinGet, Scoop, Chocolatey, Npm, Pip, Cargo, …); forced uninstall and evidence-based residue cleanup for files, shortcuts, registry entries and orphaned shell-extension registrations |
-| Windows features / updates / power plans | DISM and system API wrappers |
-| Deployment / Imaging | Image deployment and ISO/ESD handling |
-| Advanced run | Launch programs elevated or as another user |
+| 首页 | 立绘 + 问候语的落地页 |
+| 硬件信息 | CPU（处理器/主板/内存/SPD）、磁盘（NVMe 与 ATA SMART、USB 桥接盘）、GPU（显卡/传感器/高级，分节对齐 GPU-Z） |
+| 碎片整理 | 三种引擎：Windows（defrag.exe）、O&O Defrag（可选，需自备文件）、DSH（自研 NTFS 搬簇引擎，7 种方法）+ 实时簇图 |
+| 磁盘清理 | Dism++ 规则，支持专家条目、差异引擎、CompactOS |
+| 注册表清理 | 扫描并清理无效注册表项 |
+| 驱动程序管理 | 驱动枚举/安装/删除/导出（基于 DriverStore Explorer） |
+| 应用程序管理 | 多包管理器（WinGet / Scoop / Chocolatey / Npm / Pip / Cargo …，基于 UniGetUI）；应用强制卸载与带来源证据的残留清理，覆盖文件、快捷方式、注册表及孤立的 Shell 扩展登记 |
+| Windows 功能 / 更新 / 电源计划 | DISM 与系统接口封装 |
+| 部署管理 / 映像管理 | 镜像部署与 ISO/ESD 相关操作 |
+| 高级运行 | 以提权或指定用户身份启动程序 |
 
-## Screenshots
+## 截图
 
 | | |
 |---|---|
-| ![Home](docs/screenshots/home.png) | ![Hardware](docs/screenshots/cpu.png) |
-| ![GPU](docs/screenshots/gpu.png) | ![Disks](docs/screenshots/disk.png) |
+| ![首页](docs/screenshots/home.png) | ![硬件信息](docs/screenshots/cpu.png) |
+| ![GPU](docs/screenshots/gpu.png) | ![磁盘](docs/screenshots/disk.png) |
 
-## Download
+## 下载
 
-Grab the latest self-contained build from [Releases](https://github.com/SangonomiyaSomi/DeepSeekCHAN/releases).
-Unzip and run `DeepSeekCHAN.exe` (administrator is required by the manifest).
+从 [Releases](https://github.com/SangonomiyaSomi/DeepSeekCHAN/releases) 获取最新自包含版本，解压后直接运行 `DeepSeekCHAN.exe`（清单要求管理员）。
 
-## Build
+## 构建
 
-Requirements: Windows 10 19041+ / Windows 11, .NET SDK 10, Windows App SDK.
+要求：Windows 10 19041+ / Windows 11、.NET SDK 10、Windows App SDK。
 
-Third-party upstream sources are not vendored (size and licensing). Clone them next to this repository so the project references resolve:
+第三方上游源码不随仓库分发（体积与许可证原因），先克隆到与本仓库同级的目录（工程引用是 ..\..\UniGetUI）：
 
 ```powershell
 git clone https://github.com/marticliment/UniGetUI.git ..\UniGetUI
@@ -46,44 +47,44 @@ git clone https://github.com/lostindark/DriverStoreExplorer.git ..\DriverStoreEx
 dotnet build app/DeepSeekCHAN.App.csproj -c Debug -p:Platform=x64
 ```
 
-Output: `app/bin/win-x64/Debug/DeepSeekCHAN.exe`.
+输出：`app/bin/win-x64/Debug/DeepSeekCHAN.exe`。
 
-Release package:
+生成发布包：
 
 ```powershell
 ./scripts/build-release.ps1
 ```
 
-### Optional: O&O Defrag engine
+### 可选：O&O Defrag 引擎
 
-O&O binaries are **not** redistributed. Drop `oodcmd.exe`, `oodcmdrs.dll`, `oodag.exe`, `oodagrs.dll` (and optionally `license.json` / `registry.json`) from a licensed installation into `app/Assets/OODefrag/`; see the README in that folder. Without them the O&O engine is hidden automatically.
+O&O 的二进制**不随仓库分发**。请从已授权的安装目录把 `oodcmd.exe`、`oodcmdrs.dll`、`oodag.exe`、`oodagrs.dll`（可选 `license.json` / `registry.json`）放到 `app/Assets/OODefrag/`，详见该目录的 README。缺失时 O&O 选项会自动隐藏。
 
-## Repository layout
+## 目录结构
 
 ```
-app/                  Main WinUI 3 project
-  Assets/             Icons, i18n, Data.xml, OODefrag (optional)
-  Services/           Defrag, Hardware, Rules, Drivers, …
-  Views/              XAML pages
-docs/                 Reverse-engineering notes and screenshots
-img/                  Logo and mascot artwork
-tools/data/Data.xml   Dism++ cleanup rule data
-scripts/              Release build script
-temp/                 Local scratch scripts and captures (git-ignored)
+app/                  主程序（WinUI 3 工程）
+  Assets/             图标、i18n、Data.xml、OODefrag（可选）
+  Services/           碎片整理、硬件、规则、驱动等业务逻辑
+  Views/              XAML 页面
+docs/                 逆向分析文档与截图
+img/                  图标与立绘
+tools/data/Data.xml   Dism++ 清理条目数据源
+scripts/              发布打包脚本
+temp/                 本地临时脚本与截图（git 忽略）
 ```
 
-## Credits & license
+## 致谢与许可
 
-**Project team**
-- [SangonomiyaSomi](https://github.com/SangonomiyaSomi) — ideas, direction and review
-- **DeepSeek Harness** — coding agent harness used to build, test and document this project
-- **DeepSeek-V4.1-Flash** — language model powering that agent
+**项目团队**
+- [珊瑚宫沧海](https://github.com/SangonomiyaSomi) —— 创意、引导与审核
+- **DeepSeek Harness** —— 用于开发、测试与编写文档的编码智能体框架
+- **DeepSeek-V4.1-Flash** —— 驱动该智能体的语言模型
 
-> GitHub's *Contributors* graph is generated from Git commit authors, so it can only list GitHub accounts. Tools and models that helped without authoring commits are credited here instead.
+> GitHub 的“贡献者”列表由 Git 提交作者生成，只能列出 GitHub 账号；未提交代码但参与协作的工具与模型在此致谢。
 
-- Cleanup rules based on [Dism++](https://github.com/Chuyu-Team/Dism-Multi-language)
-- Driver management based on [DriverStore Explorer](https://github.com/lostindark/DriverStoreExplorer) (GPL-2.0)
-- Package manager engine from [UniGetUI](https://github.com/marticliment/UniGetUI)
-- Icons and mascot belong to their original authors
+- 清理条目数据来自 [Dism++](https://github.com/Chuyu-Team/Dism-Multi-language)
+- 驱动管理基于 [DriverStore Explorer](https://github.com/lostindark/DriverStoreExplorer)（GPL-2.0）
+- 包管理器逻辑来自 [UniGetUI](https://github.com/marticliment/UniGetUI)
+- 图标与立绘版权归原作者所有
 
-Project code: free for personal use, no commercial use, no warranty. See [LICENSE](LICENSE).
+本项目代码：个人使用免费，禁止商用，不提供担保。详见 [LICENSE](LICENSE)。
