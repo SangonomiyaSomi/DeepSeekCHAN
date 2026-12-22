@@ -6,8 +6,8 @@
 
 ## 下载
 
-- `DeepSeekCHAN-1.0.4.zip`（ARCHIVE_BYTES 字节，约 ARCHIVE_MIB MiB；自包含，无需安装 .NET / Windows App SDK）
-- SHA-256: `ARCHIVE_SHA256`
+- `DeepSeekCHAN-1.0.4.zip`（110,775,263 字节，约 105.64 MiB；自包含，无需安装 .NET / Windows App SDK）
+- SHA-256: `29680B9F1FDA5F89BCD0EB60B41327C4E9F442F08B575CA50EEE2CB6BD1D0682`
 
 解压后直接运行 `DeepSeekCHAN.exe`（清单要求管理员权限）。文件版本为 `1.0.4.0`。
 
