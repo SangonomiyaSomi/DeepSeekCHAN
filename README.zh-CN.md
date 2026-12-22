@@ -4,7 +4,7 @@
 
 DeepSeekCHAN 是一个**全能工具箱**：硬件信息、碎片整理、磁盘清理、注册表清理、驱动管理、应用程序管理、Windows 功能/更新/电源计划、部署、映像，全在一个 WinUI 3 界面里，配自绘 Mica 标题栏。
 
-~这可是**大肥鱼女仆**来打扫你的电脑欸~
+! 这可是**女仆大肥鱼**来打扫你的电脑欸 !
 
 > 完全免费，禁止商用。
 
@@ -76,7 +76,7 @@ temp/                 本地临时脚本与截图（git 忽略）
 ## 致谢与许可
 
 **项目团队**
-- [SangonomiyaSomi](https://github.com/SangonomiyaSomi) —— 创意、方向与审核
+- [珊瑚宫沧海](https://github.com/SangonomiyaSomi) —— 创意、引导与审核
 - **DeepSeek Harness** —— 用于开发、测试与编写文档的编码智能体框架
 - **DeepSeek-V4.1-Flash** —— 驱动该智能体的语言模型
 
