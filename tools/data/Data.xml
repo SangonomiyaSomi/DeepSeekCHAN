@@ -99,7 +99,7 @@
         </Activate>
       </Scan>
     </Item>
-    <Item Name="#Windows 报告" Level="3">
+    <Item Name="#Windows 报告" Level="3" Default="true">
       <Description>#当程序遇到某些问题时，系统会在这里留下稳定性报告，建议你定期清理。</Description>
       <Group>#Windows 系统相关</Group>
       <Scan>
@@ -110,7 +110,7 @@
         </Activate>
       </Scan>
     </Item>
-    <Item Name="#Windows 日志" Level="3">
+    <Item Name="#Windows 日志" Level="3" Default="true">
       <Description>#Windows 在运行时产生的日志。</Description>
       <Group>#Windows 系统相关</Group>
       <Scan>
@@ -145,7 +145,7 @@
         </Activate>
       </Scan>
     </Item>
-    <Item Name="#Windows 事件" Level="3">
+    <Item Name="#Windows 事件" Level="3" Default="true">
       <Description>#Windows 在运行过程中产生的事件。</Description>
       <Group>#Windows 系统相关</Group>
       <ScanCollection>
@@ -164,7 +164,7 @@
         </Scan>
       </ScanCollection>
     </Item>
-    <Item Name="#系统、程序崩溃 dump 文件" Level="1">
+    <Item Name="#系统、程序崩溃 dump 文件" Level="1" Default="true">
       <Description>#当系统蓝屏或者应用程序崩溃时产生的 dmp 文件。</Description>
       <Group>#Windows 系统相关</Group>
       <Scan>
@@ -189,31 +189,13 @@
       </Scan>
     </Item>
     <Item Name="#传递优化缓存" Level="2">
-      <Description>#Win10 开始使用传递优化（DeliveryOptimization）服务下载 Windows 更新和通用应用（UWP）产生的缓存文件</Description>
+      <Description>#Windows 传递优化（DeliveryOptimization）下载更新时缓存的安装内容，由系统自带的清理命令释放。</Description>
       <Group>#Windows 系统相关</Group>
-      <ScanCollection>
-        <Scan Type="Custom">
-          <Applicable>
-            <ImageFlags>1</ImageFlags>
-            <Or>
-              <FileExist FilePath="%SystemRoot%\SoftwareDistribution\DeliveryOptimization" />
-              <FileExist FilePath="%SystemRoot%\DeliveryOptimization" />
-              <FileExist FilePath="%SystemRoot%\ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization" />
-            </Or>
-          </Applicable>
-          <Activate>
-            <Custom ProcName="NCDOCacheOnlineCleanup" />
-          </Activate>
-        </Scan>
-        <Scan>
-          <Applicable>
-            <FileExist FilePath="%SystemRoot%\SoftwareDistribution\DeliveryOptimization" />
-          </Applicable>
-          <Activate>
-            <General RootPath="%SystemRoot%\SoftwareDistribution\DeliveryOptimization" />
-          </Activate>
-        </Scan>
-      </ScanCollection>
+      <Scan>
+        <Activate>
+          <Custom ProcName="NCDeliveryOptimizationCacheCleanup" />
+        </Activate>
+      </Scan>
     </Item>
     <Item Name="#Windows 更新安装记录" Level="2">
       <Description>#使用 Windows Update 安装更新后保存的记录。</Description>
@@ -303,6 +285,21 @@
         <Activate>
           <General RootPath="%SystemDrive%" Flags="Directory">
             <Query>Windows.old*</Query>
+          </General>
+        </Activate>
+      </Scan>
+    </Item>
+    <Item Name="#tmp/temp目录" Level="1" Default="true">
+      <Description>#环境变量 TMP 和 TEMP 指向的临时目录中的内容；清理后保留目录本身。</Description>
+      <Warning>#正在使用的临时文件可能删除失败；清理前请保存工作并关闭正在运行的程序。</Warning>
+      <Group>#Windows 系统相关</Group>
+      <Scan Work="5">
+        <Activate>
+          <General RootPath="%TMP%">
+            <Query>*</Query>
+          </General>
+          <General RootPath="%TEMP%">
+            <Query>*</Query>
           </General>
         </Activate>
       </Scan>
@@ -668,7 +665,7 @@
         </Activate>
       </Scan>
     </Item>
-    <Item Name="#不包含以上日志的所有日志" Level="2">
+    <Item Name="#不包含以上日志的所有日志" Level="2" Default="true">
       <Description>#扫描 C 盘上未被其他日志条目覆盖的 .log 日志文件和名为 log / logs 的文件夹。</Description>
       <Warning>#正在使用的日志文件会被跳过；删除日志可能影响程序排错。</Warning>
       <ScanCollection>

@@ -7,7 +7,9 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'app\DeepSeekCHAN.App.csproj'
 $target = Join-Path $root $Output
-$stage = Join-Path $target 'DeepSeekCHAN-win-x64'
+$stage = Join-Path $target 'DeepSeekCHAN'
+$version = ([regex]::Match((Get-Content -LiteralPath $project -Raw), '<Version>\s*([^<]+?)\s*</Version>')).Groups[1].Value
+if (-not $version) { throw '无法从 csproj 读取 Version' }
 
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force $stage | Out-Null
@@ -33,7 +35,7 @@ if (Test-Path $buildOut) {
     }
 }
 
-$zip = Join-Path $target ('DeepSeekCHAN-win-x64-' + (Get-Date -Format 'yyyyMMdd') + '.zip')
+$zip = Join-Path $target ('DeepSeekCHAN-' + $version + '.zip')
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
 Write-Host ('Release: ' + $zip)

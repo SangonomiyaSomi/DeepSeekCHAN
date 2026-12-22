@@ -180,7 +180,8 @@ public sealed partial class CleanupPage : Page
         CleanButton.IsEnabled = false;
         ScanButton.IsEnabled = false;
         Progress.IsIndeterminate = true;
-        StatusText.Text = Loc.Get("L.Cleanup.Scanning");
+        StatusText.Text = Loc.Get("L.Cleanup.Cleaning");
+        string? finalStatus = null;
 
         try
         {
@@ -190,6 +191,8 @@ public sealed partial class CleanupPage : Page
             {
                 body += "\n\n" + Loc.Get("L.Cleanup.Errors") + "\n" + string.Join("\n", report.Errors.Take(6));
             }
+            finalStatus = string.Format(Loc.Get("L.Cleanup.CleanCompleted"), report.DeletedFiles, Format.Size(report.FreedBytes));
+            StatusText.Text = finalStatus;
             await ShowDialog(Loc.Get("L.Cleanup.DoneTitle"), body);
             foreach (var row in _rows.Where(r => !r.IsHeader && r.Result is { CanExecute: true }))
             {
@@ -201,6 +204,8 @@ public sealed partial class CleanupPage : Page
         }
         catch (Exception ex)
         {
+            finalStatus = string.Format(Loc.Get("L.Cleanup.CleanFailed"), ex.Message);
+            StatusText.Text = finalStatus;
             await ShowDialog(Loc.Get("L.Common.Error"), ex.Message);
         }
         finally
@@ -208,7 +213,12 @@ public sealed partial class CleanupPage : Page
             Progress.IsIndeterminate = false;
             CleanButton.IsEnabled = true;
             ScanButton.IsEnabled = true;
-            UpdateSelectedStatus();
+            if (finalStatus is null) UpdateSelectedStatus();
+            else
+            {
+                StatusText.Text = finalStatus;
+                UpdateSelectedStatus(updateStatus: false);
+            }
         }
     }
 
@@ -251,12 +261,13 @@ public sealed partial class CleanupPage : Page
         catch (Exception ex) { StatusText.Text = ex.Message; }
     }
 
-    private void UpdateSelectedStatus()
+    private void UpdateSelectedStatus(bool updateStatus = true)
     {
         var cleanable = _rows.Where(r => !r.IsHeader).ToList();
         var selected = cleanable.Where(r => r.IsSelected).ToList();
         var bytes = selected.Sum(r => r.Result?.TotalBytes ?? 0);
-        StatusText.Text = string.Format("{0}: {1} ({2})", Loc.Get("L.Common.Total"), Format.Size(bytes), selected.Count);
+        if (updateStatus)
+            StatusText.Text = string.Format("{0}: {1} ({2})", Loc.Get("L.Common.Total"), Format.Size(bytes), selected.Count);
         SelectionText.Text = string.Format(Loc.Get("L.Common.SelectedCount"), selected.Count, cleanable.Count);
     }
 

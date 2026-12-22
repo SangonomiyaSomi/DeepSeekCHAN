@@ -457,3 +457,53 @@ CreateProcessW(NULL, "regsvr32.exe /s /u \"<dll路径>\"", ...)
 - 清理后再次提权扫描：`Captured=0, Scanned=0`；独立 `reg query` 查四个叶键均返回“找不到指定的注册表项或值”，BHO 根仍保留三个其他软件的 GUID。随后以只读 `Shell.Application.Namespace(17)` 枚举“此电脑”，返回恰为五个可见项：手机、系统 (C:)、存储 (D:)、系统 (X:)、存储 (Y:)，无空白名称项。
 - 取证限制：清理后 CUA 对资源管理器访问审批超时，未能重新截取该窗口的屏幕图；结论依据独立注册表查询、产品扫描器复扫和 Shell 对象模型枚举，不伪称已做第二次截图。Explorer 若仍显示缓存图标，刷新窗口即可。
 - 发布版本：**v1.0.3**。这是补上“孤立壳挂载点”之后的发布，不把第 10 节误写成终态；第 10.3 的“零命中”应连同本节一起阅读。
+
+---
+
+## 12. v1.0.4：磁盘清理中的“其他日志”和传递优化
+
+本节与 Geek 的卸载残留管线分开记录：它修复的是磁盘清理页两个原有自定义动作，不改变第 1–11 节的逆向结论或卸载删除边界。
+
+### 12.1 旧实现为什么不可用
+
+- `NCOtherLogsCleanup` 旧实现虽然能被规则引用，但没有完成“真实枚举 → 可验证删除 → 实际释放量记账”的闭环；用户实机反馈该条目完全不工作。旧代码还保留了整卷目录遍历器，而 UI 执行状态在开始后仍显示“正在扫描”，结束后又被选择汇总覆盖，无法从状态判断是否真的执行。
+- `NCDOCacheOnlineCleanup` 是占位名，未调用 Windows 官方传递优化接口；仅按几个候选目录是否存在判断适用性，既不能报告系统缓存的实际文件数/字节数，也不能保证清到服务管理的真实缓存。
+- `CleanExecutor` 对自定义动作只认返回码，成功后直接把扫描估算 `CustomBytes/CustomItems` 加到报告；即使只是空占位或部分失败，也可能显示为已释放。
+
+### 12.2 新实现
+
+1. **其他日志：MFT 枚举，不再依赖桌面搜索索引。** `app/Rules/NtfsLogScanner.cs` 以管理员只读打开系统卷，使用 `FSCTL_ENUM_USN_DATA` 分批读取 USN 记录（缓冲 1 MiB、支持 USN v2/v3 布局），缓存文件引用号并用父引用低 48 位回溯到根记录 5，从 Unicode 记录名重建完整路径；限制 1024 层、拒绝断链或经过重解析点的路径。它是文件系统元数据查询，不是 Everything/Windows Search 索引，也没有引入任何第三方依赖。
+2. **与旧清理范围对齐。** 文件按不区分大小写的 `.log` 后缀命中；目录只认名称恰为 `log` 或 `logs`（不区分大小写），命中目录后整棵统计文件数与逻辑长度，不再把其中的 `.log` 或嵌套 `LOG/LOGS` 重复列为独立目标。名为 `folder.log` 的目录不是日志目录，里面的普通 `.log` 仍单独命中。保留旧排除表：Windows 的 WinSxS、Installer、SoftwareDistribution、CBS/DISM 临时区、事件日志、WDI、DriverStore 等；ProgramData 的 USO、WER、Defender、ClickToRun 等；Program Files 的 WindowsApps；回收站、系统卷信息，以及每用户 WER、VisualStudio SettingsLogs、DBG、MigWiz。
+3. **删除与记账。** `CleanOtherLogs` 对每个目标使用 Win32 扩展路径，文件调用 `File.Delete`、目录调用 `Directory.Delete(recursive)`；每个成功后才按该目标的实测字节/文件数累加，异常计入错误并继续其余目标。目录内部若有文件被占用可先删部分，但整个目录未删成功时不报为已释放。`CleanExecutor` 新增 `CustomCleanMetrics`：自定义清理只要报告了实测进度，就只累计成功的字节/条目；未提供实测的旧动作才沿用估算。UI 现在真实显示“正在清理…”以及最终删除数量、实际释放量或错误。
+4. **传递优化：官方模块。** 新动作 `NCDeliveryOptimizationCacheCleanup` 用系统自带 `DeliveryOptimization` 模块：`Get-DeliveryOptimizationPerfSnap` 的 `Files`、`CacheSizeBytes` 累加作为探针和清理前后基线；有数据时调用 `Delete-DeliveryOptimizationCache -IncludePinnedFiles -Force`，释放量取清理前后非负差值。`Data.xml` 已移除旧占位和重复的静态目录项。
+
+### 12.3 验证证据与边界
+
+- 管理员权限运行隔离自检，最终结果为 `RESULT passed=18 failed=0`（`analysis/cleanup-selftest-final.log`）。新增检查包括：直接 `ordinary.log` 按真实长度 1234 统计；零字节大写 `zero.LOG` 保留条目；`.txt` 不纳入；嵌套 `alpha\LOG` 整目录包含其下所有普通文件（3456+4567=8023 B、2 文件）；外层目录内嵌套 `LOGS` 不重复；目录 `folder.log` 不当作日志目标但其内部文件命中；空 `logs` 为 0 字节/0 文件目标；382 字符超长 `Logs\long-name.log` 可测可删；测试目录恰好 6 个目标。生产清理器真实删除了这些临时目录/文件，报告为 5 个文件、16046 B，普通 `.txt` 保留。随后清理了调试中断留下的两份自检专属目录，最终再次确认 `ProgramData\DeepSeekCHAN.CleanupSelfTest_*` 为 0。
+- 只读全卷审计（`analysis/cleanup-selftest-final.log`、早期明细 `analysis/nfts-targets-audit.tsv`）：最终管理员运行中 MFT 得到 203 个目标，其中 6 个为本次夹具体、197 个为真实系统目标；197 个中 58 个整目录、139 个独立文件，目录递归文件加独立文件合计 254 个；按扫描时逻辑长度约 201,930,469 B（约 192.6 MiB）。真实候选随程序写日志动态变化，且本版 **没有对真实日志执行删除**。审计确认清掉调试夹具后，这些都是旧口径会选中的真实路径，例如 `C:\Users\sango\AppData\Local\Temp\Diagnostics\ONENOTE\...\*.log`、OneDrive/PowerToys 日志、AMD 安装日志，以及 `C:\Windows\System32\wbem\Logs` 等空目录；它们不是新规则臆造的路径，但其中包含正在使用的应用/系统日志，清理前应核对，不能把“全部可清”理解为全部可安全删除。
+- 管理员下真实传递优化探针：`Supported=True, Applicable=False, RequiresAdmin=True, Bytes=0, Items=0, Reason=`，即官方模块被成功调用，本机当前无缓存。自检用空缓存验证执行器不会把扫描估算冒充实际释放；由于本机缓存为空，**非空缓存的实际删除及前后差值路径未实测**，仅按系统 cmdlet 的契约实现。
+- 调试期间管理员自检因脚本包装超时/中断曾留下两份 `ProgramData\DeepSeekCHAN.CleanupSelfTest_<guid>` 目录，均已按专属前缀严格匹配后清除并复核；它们只属于本次分析夹具，不是产品残留。常规执行和最终管理员回归均自动清理自身夹具。
+- 发布版本：**v1.0.4**；归档与校验值见 `docs/RELEASE_NOTES.md`。
+
+---
+
+## 13. 同一 v1.0.4 更新：临时目录清理与默认勾选
+
+本节与第 12 节属于同一次 v1.0.4 更新，合并发布，不单独递增版本号；它不改变 Geek 卸载残留逆向结论或删除边界。
+
+### 13.1 规则与默认值的旧问题
+
+- 旧 `CleanupItem.DefaultChecked` 直接等于 `Level == 1`，导致所有基础级条目自动选中，包括“系统还原点”“Nvidia 驱动安装包”；而“Windows 报告 / 日志 / 事件”实际是三个独立的 `Level=3` 条目，即使它们的界面分组是 Windows 系统相关。
+- 旧规则没有独立的临时目录条目；`TMP`、`TEMP` 通常指向同一目录，若机械追加两条规则或动作会产生重复目标、重复字节甚至第二条删除报错。
+
+### 13.2 新实现
+
+- `CleanupItem.DefaultChecked` 改为解析 `Default="true"` 的只读属性，`DataRuleParser` 显式赋值。`tools/data/Data.xml` 只给六个所需条目加 `Default="true"`：Windows 报告、Windows 日志、Windows 事件、系统/程序崩溃 dump 文件、tmp/temp目录、不包含以上日志的所有日志。系统还原点和 Nvidia 驱动安装包保留原等级但不再默认选中。
+- `Data.xml` 在“以前的 Windows 系统”之后、“缩略图缓存”之前加入 `tmp/temp目录`，Group 为 Windows 系统相关。唯一扫描规则含两个通用动作，分别以 `%TMP%`、`%TEMP%` 为根、查询 `*`；只枚举这两个根的直接子项，目录子项递归统计并整目录删除。根目录自身不在目标中。说明和警告明确内容会删除、正在使用的文件可能失败；`cleanup.en.json` 提供对应英文文案。
+- `ScanEngine.AddGeneralTargets` 对命中的现有路径求规范化路径并去重：若已有目标等于它或是它的目录祖先，则跳过；若它是目录则先移除已被它覆盖的后代目标，再按整个目录统计。该去重覆盖同一根的两动作以及父子目录交叉，不依赖变量出现顺序。现有生产 `CleanExecutor` 对该规则删除文件与整目录，根目录保留。
+
+### 13.3 验证与边界
+
+- 规则隔离自测 `analysis/CleanupRulesSelfTest` 最终 **15/15 通过**（`analysis/cleanup-rules-selftest.log`）。覆盖规则总数40、相邻位置、六项默认与英文键；不同根、同根及两种父子顺序的计数与生产清理实测。真实删除只发生在测试自建的临时夹里，最后由测试与独立检查均确认无该夹具残留。
+- 在真实环境只读扫描 `TMP`/`TEMP`（同为 `C:\Users\sango\AppData\Local\Temp`）得到约473个顶层目标、115,970个文件、5,776,120,393 B逻辑长度，未删除任何真实临时项；实时数字会随其他程序使用临时目录浮动。逻辑长度并非承诺可立即释放的物理空间，占用文件也可能失败。
+- 与第 12 节一同作为 **v1.0.4** 发布；归档与校验值见 `docs/RELEASE_NOTES.md`。

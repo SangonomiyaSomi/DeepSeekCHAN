@@ -14,7 +14,7 @@ public sealed class CleanupItem
     public bool Disabled { get; set; }
 
     public bool IsExpertOnly => Level == 0;
-    public bool DefaultChecked => Level == 1;
+    public bool DefaultChecked { get; init; }
 }
 
 public sealed class ScanRule

@@ -12,6 +12,21 @@ public sealed record CustomProbeResult(
     int Items,
     string? Reason = null);
 
+/// <summary>Actual successful work reported by a custom cleaner, independent of scan estimates.</summary>
+public sealed class CustomCleanMetrics
+{
+    public bool HasReport { get; private set; }
+    public long SucceededBytes { get; private set; }
+    public int SucceededItems { get; private set; }
+
+    public void Report(long bytes, int items)
+    {
+        HasReport = true;
+        if (bytes > 0) SucceededBytes += bytes;
+        if (items > 0) SucceededItems += items;
+    }
+}
+
 public static class CustomActions
 {
     private static readonly string[] SupportedNames =
@@ -28,6 +43,7 @@ public static class CustomActions
         "NCWinEventLogOnlineCleanup",
         "NCInstallerFolderCleanup",
         "NCOtherLogsCleanup",
+        "NCDeliveryOptimizationCacheCleanup",
     };
 
     public static bool IsSupported(string? procName) =>
@@ -61,16 +77,19 @@ public static class CustomActions
                 "ncpackagecachefoldercleanup" => ProbeDirectory(CommonAppData("Package Cache")),
                 "ncvspackagecachecleanup" => ProbeDirectory(CommonAppData("Microsoft", "VisualStudio", "Packages")),
                 "ncotherlogscleanup" => ProbeOtherLogs(cancellationToken),
+                "ncdeliveryoptimizationcachecleanup" => ProbeDeliveryOptimizationCache(cancellationToken),
                 _ => new CustomProbeResult(false, false, false, 0, 0, "暂未实现"),
             };
         }
         catch (Exception ex)
         {
-            return new CustomProbeResult(true, false, false, 0, 0, ex.Message);
+            // A failed probe must not look like "nothing to clean", especially for MFT/WMI queries.
+            return new CustomProbeResult(true, false, true, 0, 0, ex.Message);
         }
     }
 
-    public static async Task<int> ExecuteAsync(ActionNode action, IProgress<string>? log, CancellationToken cancellationToken)
+    public static async Task<int> ExecuteAsync(ActionNode action, IProgress<string>? log, CancellationToken cancellationToken,
+        CustomCleanMetrics? metrics = null)
     {
         var name = action.ProcName ?? "";
         try
@@ -85,10 +104,11 @@ public static class CustomActions
                 "nccorruptedappxonlinecleanup" => await CleanAppx("corrupted", log, cancellationToken),
                 "dismappxscleanup" => action.Flags?.Contains("All", StringComparison.OrdinalIgnoreCase) == true ? await CleanAppx("all", log, cancellationToken) : await CleanOldAppx(log, cancellationToken),
                 "ncinstallerfoldercleanup" => CleanInstallerCache(log),
-                "ncsrpointonlinecleanup" => await CleanRestorePoints(log, cancellationToken),
+                "ncsrpointonlinecleanup" => await CleanRestorePoints(log, metrics, cancellationToken),
                 "ncpackagecachefoldercleanup" => DeleteDirectory(CommonAppData("Package Cache"), log),
                 "ncvspackagecachecleanup" => DeleteDirectory(CommonAppData("Microsoft", "VisualStudio", "Packages"), log),
-                "ncotherlogscleanup" => CleanOtherLogs(log, cancellationToken),
+                "ncotherlogscleanup" => CleanOtherLogs(log, metrics, cancellationToken),
+                "ncdeliveryoptimizationcachecleanup" => await CleanDeliveryOptimizationCache(log, metrics, cancellationToken),
                 _ => -1,
             };
         }
@@ -360,18 +380,47 @@ public static class CustomActions
         return errors == 0 ? 0 : 1;
     }
 
-    private static CustomProbeResult ProbeRestorePoints(CancellationToken cancellationToken)
+    private const string RestoreStorageProbeScript = """
+        $ErrorActionPreference = 'Stop'
+        try {
+          $volume = Get-CimInstance -ClassName Win32_Volume -Filter "DriveLetter='C:'" | Select-Object -First 1
+          if ($null -eq $volume) { throw 'System volume C: was not found.' }
+          $volId = ([string]$volume.DeviceID).TrimEnd('\')
+          $storage = @(Get-CimInstance -ClassName Win32_ShadowStorage | Where-Object { ([string]$_.Volume.DeviceID).TrimEnd('\') -ieq $volId })
+          $copies = @(Get-CimInstance -ClassName Win32_ShadowCopy | Where-Object { ([string]$_.VolumeName).TrimEnd('\') -ieq $volId })
+          [long]$used = 0
+          foreach ($item in $storage) { $used += [long]$item.UsedSpace }
+          Write-Output ($copies.Count.ToString() + '|' + $used.ToString())
+        } catch {
+          [Console]::Error.WriteLine($_.Exception.Message)
+          exit 1
+        }
+        """;
+
+    private sealed record RestoreStorageSnapshot(bool Success, long Bytes, long Count, string Error);
+
+    private static RestoreStorageSnapshot QueryRestoreStorage(CancellationToken cancellationToken)
     {
-        var result = ProcessRunner.RunAsync("vssadmin.exe", "list shadows", cancellationToken).GetAwaiter().GetResult();
-        var text = result.Output + " " + result.Error;
-        var count = text.Split('\n').Count(line =>
-            line.Contains("Shadow Copy ID", StringComparison.OrdinalIgnoreCase) ||
-            line.Contains("卷影副本 ID", StringComparison.OrdinalIgnoreCase));
-        return new CustomProbeResult(true, count > 0, true, 0, count);
+        var result = RunPowerShellFileAsync(RestoreStorageProbeScript, cancellationToken).GetAwaiter().GetResult();
+        if (result.ExitCode != 0)
+            return new RestoreStorageSnapshot(false, 0, 0, (result.Error ?? "").Trim());
+        var (count, bytes) = ParsePowerShellMetric(result.Output);
+        return new RestoreStorageSnapshot(true, bytes, count, "");
     }
 
-    private static async Task<int> CleanRestorePoints(IProgress<string>? log, CancellationToken cancellationToken)
+    private static CustomProbeResult ProbeRestorePoints(CancellationToken cancellationToken)
     {
+        var snapshot = QueryRestoreStorage(cancellationToken);
+        if (!snapshot.Success)
+            return new CustomProbeResult(true, false, true, 0, 0, "无法读取系统还原点存储用量: " + snapshot.Error);
+        var items = (int)Math.Min(snapshot.Count, int.MaxValue);
+        return new CustomProbeResult(true, snapshot.Count > 0 || snapshot.Bytes > 0, true, snapshot.Bytes, items);
+    }
+
+    private static async Task<int> CleanRestorePoints(IProgress<string>? log, CustomCleanMetrics? metrics, CancellationToken cancellationToken)
+    {
+        // Measure the shadow storage that is about to be removed, not a localized vssadmin listing.
+        var before = QueryRestoreStorage(cancellationToken);
         var result = await ProcessRunner.RunAsync("vssadmin.exe", "delete shadows /for=C: /all /quiet", cancellationToken);
         if (!string.IsNullOrWhiteSpace(result.Output)) log?.Report(result.Output.Trim());
         if (result.ExitCode != 0)
@@ -379,6 +428,9 @@ public static class CustomActions
             if (!string.IsNullOrWhiteSpace(result.Error)) log?.Report(result.Error.Trim());
             return result.ExitCode;
         }
+
+        if (before.Success)
+            metrics?.Report(before.Bytes, (int)Math.Min(before.Count, int.MaxValue));
 
         var checkpoint = await ProcessRunner.RunAsync("powershell.exe",
             "-NoProfile -ExecutionPolicy Bypass -Command \"Checkpoint-Computer -Description 'DeepSeekCHAN' -RestorePointType MODIFY_SETTINGS\"",
@@ -558,6 +610,29 @@ Write-Output ('removed='+$removed)
         return failed > 0 ? 1 : 0;
     }
 
+    private static async Task<ProcessResult> RunPowerShellFileAsync(string script, CancellationToken cancellationToken)
+    {
+        var path = WriteTempScript(script);
+        try
+        {
+            return await ProcessRunner.RunAsync("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + path + "\"", cancellationToken);
+        }
+        finally
+        {
+            try { File.Delete(path); } catch { }
+        }
+    }
+
+    private static (long Count, long Bytes) ParsePowerShellMetric(string? output)
+    {
+        var line = (output ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .LastOrDefault()?.Trim() ?? "";
+        var parts = line.Split('|');
+        if (parts.Length == 2 && long.TryParse(parts[0], out var count) && long.TryParse(parts[1], out var bytes))
+            return (count, bytes);
+        return (0, 0);
+    }
+
     private static (int Count, long Bytes, string Path) RunPowerShellProbe(string script, CancellationToken cancellationToken)
     {
         var path = WriteTempScript(script);
@@ -604,204 +679,112 @@ Write-Output ('removed='+$removed)
     {
         long bytes = 0;
         var items = 0;
-        WalkOtherLogs((_, _, size, count) =>
+        foreach (var target in NtfsLogScanner.FindTargets(cancellationToken))
         {
-            bytes += size;
-            items += count;
-        }, cancellationToken);
-        return new CustomProbeResult(true, items > 0, false, bytes, items);
+            bytes += target.Bytes;
+            items += target.Files;
+        }
+        return new CustomProbeResult(true, items > 0, true, bytes, items);
     }
 
-    private static int CleanOtherLogs(IProgress<string>? log, CancellationToken cancellationToken)
+    private static int CleanOtherLogs(IProgress<string>? log, CustomCleanMetrics? metrics, CancellationToken cancellationToken)
     {
+        var targets = NtfsLogScanner.FindTargets(cancellationToken);
+        metrics?.Report(0, 0);
         var errors = 0;
         long bytes = 0;
         var items = 0;
-        WalkOtherLogs((path, isDirectory, size, count) =>
+        foreach (var target in targets)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                if (isDirectory) Directory.Delete(path, true);
+                var path = NtfsLogScanner.ToExtendedPath(target.Path);
+                if (target.IsDirectory) Directory.Delete(path, true);
                 else File.Delete(path);
-                bytes += size;
-                items += count;
-                log?.Report(Loc.Get("L.Cleanup.OtherLogsDeleted") + " " + path);
+                bytes += target.Bytes;
+                items += target.Files;
+                metrics?.Report(target.Bytes, target.Files);
+                log?.Report(Loc.Get("L.Cleanup.OtherLogsDeleted") + " " + target.Path);
             }
             catch (Exception ex)
             {
                 errors++;
-                log?.Report(path + ": " + ex.Message);
+                log?.Report(target.Path + ": " + ex.Message);
             }
-        }, cancellationToken);
+        }
         log?.Report(string.Format(Loc.Get("L.Cleanup.OtherLogsSummary"), items, bytes));
         return errors == 0 ? 0 : 1;
     }
 
-    /// <summary>
-    /// 遍历系统盘，找出未被其他日志条目覆盖的 .log 文件，以及名为 log/logs 的文件夹（整目录作为目标）。
-    /// 跳过重解析点、受保护目录和上述日志条目已覆盖的路径。
-    /// </summary>
-    private static void WalkOtherLogs(Action<string, bool, long, int> onTarget, CancellationToken cancellationToken)
+    private const string DeliveryOptimizationProbeScript = """
+        $ErrorActionPreference = 'Stop'
+        try {
+          Import-Module DeliveryOptimization -ErrorAction Stop
+          [long]$files = 0
+          [long]$size = 0
+          foreach ($snap in @(Get-DeliveryOptimizationPerfSnap -ErrorAction Stop)) {
+            if ($null -ne $snap.Files) { $files += [long]$snap.Files }
+            if ($null -ne $snap.CacheSizeBytes) { $size += [long]$snap.CacheSizeBytes }
+          }
+          Write-Output ($files.ToString() + '|' + $size.ToString())
+        } catch {
+          [Console]::Error.WriteLine($_.Exception.Message)
+          exit 1
+        }
+        """;
+
+    private const string DeliveryOptimizationCleanScript = """
+        $ErrorActionPreference = 'Stop'
+        try {
+          Import-Module DeliveryOptimization -ErrorAction Stop
+          function Get-CacheTotals {
+            [long]$files = 0
+            [long]$size = 0
+            foreach ($snap in @(Get-DeliveryOptimizationPerfSnap -ErrorAction Stop)) {
+              if ($null -ne $snap.Files) { $files += [long]$snap.Files }
+              if ($null -ne $snap.CacheSizeBytes) { $size += [long]$snap.CacheSizeBytes }
+            }
+            return @($files, $size)
+          }
+          $before = @(Get-CacheTotals)
+          if ($before[0] -gt 0 -or $before[1] -gt 0) {
+            Delete-DeliveryOptimizationCache -IncludePinnedFiles -Force -ErrorAction Stop
+          }
+          $after = @(Get-CacheTotals)
+          $removedFiles = [long]$before[0] - [long]$after[0]
+          $removedSize = [long]$before[1] - [long]$after[1]
+          if ($removedFiles -lt 0) { $removedFiles = 0 }
+          if ($removedSize -lt 0) { $removedSize = 0 }
+          Write-Output ($removedFiles.ToString() + '|' + $removedSize.ToString())
+        } catch {
+          [Console]::Error.WriteLine($_.Exception.Message)
+          exit 1
+        }
+        """;
+
+    private static CustomProbeResult ProbeDeliveryOptimizationCache(CancellationToken cancellationToken)
     {
-        var root = Path.GetPathRoot(WindowsDirectory()) ?? "C:\\";
-        if (!root.EndsWith('\\')) root += "\\";
-        var windows = WindowsDirectory().TrimEnd('\\');
-        var programData = CommonAppData().TrimEnd('\\');
-        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles).TrimEnd('\\');
-        var usersRoot = Path.Combine(root, "Users");
-        var skip = new List<string>();
-        void AddSkip(string path)
+        var result = RunPowerShellFileAsync(DeliveryOptimizationProbeScript, cancellationToken).GetAwaiter().GetResult();
+        if (result.ExitCode != 0)
+            return new CustomProbeResult(true, false, true, 0, 0, "无法查询传递优化缓存: " + (result.Error ?? "").Trim());
+        var (files, bytes) = ParsePowerShellMetric(result.Output);
+        return new CustomProbeResult(true, files > 0 || bytes > 0, true, bytes, (int)Math.Min(files, int.MaxValue));
+    }
+
+    private static async Task<int> CleanDeliveryOptimizationCache(IProgress<string>? log, CustomCleanMetrics? metrics, CancellationToken cancellationToken)
+    {
+        var result = await RunPowerShellFileAsync(DeliveryOptimizationCleanScript, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(result.Output)) log?.Report(result.Output.Trim());
+        if (result.ExitCode != 0)
         {
-            if (!string.IsNullOrWhiteSpace(path)) skip.Add(path.TrimEnd('\\') + "\\");
+            if (!string.IsNullOrWhiteSpace(result.Error)) log?.Report(result.Error.Trim());
+            return result.ExitCode;
         }
 
-        foreach (var part in new[]
-        {
-            "WinSxS", "Installer", "SoftwareDistribution", "LiveKernelReports", "Logs", "Panther",
-            "Performance\\WinSAT", "System32\\winevt", "System32\\WDI\\LogFiles", "System32\\LogFiles",
-            "debug", "CbsTemp", "System32\\DriverStore", "SysWOW64\\DriverStore",
-        })
-        {
-            AddSkip(Path.Combine(windows, part.Replace('/', '\\')));
-        }
-        foreach (var part in new[]
-        {
-            "USOShared\\Logs", "USOPrivate\\UpdateStore", "Microsoft\\Windows\\WER",
-            "Microsoft\\Windows Defender", "Microsoft\\Microsoft Antimalware", "Microsoft\\ClickToRun",
-        })
-        {
-            AddSkip(Path.Combine(programData, part));
-        }
-        AddSkip(Path.Combine(programFiles, "WindowsApps"));
-        AddSkip(Path.Combine(root, "$Recycle.Bin"));
-        AddSkip(Path.Combine(root, "System Volume Information"));
-
-        try
-        {
-            foreach (var user in Directory.GetDirectories(usersRoot))
-            {
-                foreach (var part in new[]
-                {
-                    "AppData\\Local\\Microsoft\\Windows\\WER",
-                    "AppData\\Local\\Microsoft\\VisualStudio\\SettingsLogs",
-                    "AppData\\Local\\DBG",
-                    "AppData\\Local\\MigWiz",
-                })
-                {
-                    AddSkip(Path.Combine(user, part));
-                }
-            }
-        }
-        catch
-        {
-            // 用户目录枚举失败不影响其余扫描。
-        }
-
-        bool IsSkipped(string directory)
-        {
-            string full;
-            try { full = Path.GetFullPath(directory).TrimEnd('\\') + "\\"; }
-            catch { return true; }
-            foreach (var prefix in skip)
-            {
-                if (full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
-            }
-            return false;
-        }
-
-        bool IsCoveredLogFile(string path)
-        {
-            var parent = (Path.GetDirectoryName(path) ?? string.Empty).ToLowerInvariant();
-            if (parent == windows.ToLowerInvariant()) return true;
-            if (parent.StartsWith(usersRoot.ToLowerInvariant() + "\\")
-                && (parent.EndsWith("\\appdata\\local\\microsoft\\windows", StringComparison.Ordinal)
-                    || parent.EndsWith("\\appdata\\roaming\\microsoft\\windows", StringComparison.Ordinal)))
-            {
-                return true;
-            }
-            var lower = path.ToLowerInvariant();
-            if (lower.Contains("\\appdata\\local\\microsoft\\clr_", StringComparison.Ordinal)) return true;
-            if (lower.Contains("\\appdata\\local\\packages\\", StringComparison.Ordinal)
-                && (lower.Contains("\\ac\\microsoft\\clr_", StringComparison.Ordinal)
-                    || lower.Contains("\\ac\\#!\\microsoft\\clr_", StringComparison.Ordinal)))
-            {
-                return true;
-            }
-            return false;
-        }
-
-        static void MeasureDirectory(string directory, CancellationToken token, out long bytes, out int files)
-        {
-            long total = 0;
-            var count = 0;
-            var pending = new Stack<string>();
-            pending.Push(directory);
-            while (pending.Count > 0)
-            {
-                token.ThrowIfCancellationRequested();
-                var current = pending.Pop();
-                string[] entries;
-                try { entries = Directory.GetFileSystemEntries(current); }
-                catch { continue; }
-                foreach (var entry in entries)
-                {
-                    token.ThrowIfCancellationRequested();
-                    FileAttributes attributes;
-                    try { attributes = File.GetAttributes(entry); }
-                    catch { continue; }
-                    if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
-                    if ((attributes & FileAttributes.Directory) != 0)
-                    {
-                        pending.Push(entry);
-                        continue;
-                    }
-                    count++;
-                    try { total += new FileInfo(entry).Length; }
-                    catch { }
-                }
-            }
-            bytes = total;
-            files = count;
-        }
-
-        var stack = new Stack<string>();
-        stack.Push(root);
-        while (stack.Count > 0)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var directory = stack.Pop();
-            string[] entries;
-            try { entries = Directory.GetFileSystemEntries(directory); }
-            catch { continue; }
-            foreach (var entry in entries)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                FileAttributes attributes;
-                try { attributes = File.GetAttributes(entry); }
-                catch { continue; }
-                if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
-                if ((attributes & FileAttributes.Directory) != 0)
-                {
-                    if (IsSkipped(entry)) continue;
-                    var name = Path.GetFileName(entry);
-                    if (name.Equals("log", StringComparison.OrdinalIgnoreCase) || name.Equals("logs", StringComparison.OrdinalIgnoreCase))
-                    {
-                        MeasureDirectory(entry, cancellationToken, out var bytes, out var files);
-                        onTarget(entry, true, bytes, files);
-                        continue;
-                    }
-                    stack.Push(entry);
-                    continue;
-                }
-                if (!entry.EndsWith(".log", StringComparison.OrdinalIgnoreCase)) continue;
-                if (IsCoveredLogFile(entry)) continue;
-                long length = 0;
-                try { length = new FileInfo(entry).Length; }
-                catch { }
-                onTarget(entry, false, length, 1);
-            }
-        }
+        var (removedFiles, removedBytes) = ParsePowerShellMetric(result.Output);
+        metrics?.Report(removedBytes, (int)Math.Min(removedFiles, int.MaxValue));
+        return 0;
     }
 
     private static string WindowsDirectory()

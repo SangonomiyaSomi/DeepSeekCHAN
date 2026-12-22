@@ -11,6 +11,11 @@
       "description": "System backup left behind after an upgrade or restore.",
       "warning": "You will not be able to roll back to the previously installed system."
     },
+    "tmp/temp目录": {
+      "name": "TMP/TEMP directories",
+      "description": "Contents of the temporary directories referenced by the TMP and TEMP environment variables. The directories themselves are kept.",
+      "warning": "Temporary files in use may fail to delete. Save your work and close running programs before cleaning."
+    },
     "被取代的 WinSxS 组件": {
       "name": "Superseded WinSxS components",
       "description": "Removes superseded components and reduces the size of the component store."

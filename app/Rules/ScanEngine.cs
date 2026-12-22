@@ -121,15 +121,35 @@ public sealed class ScanEngine(ScanContext context)
         foreach (var path in matched.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (!File.Exists(path) && !Directory.Exists(path)) continue;
-            var (size, files) = SizeOf(path, cancellationToken);
+            string fullPath;
+            try { fullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)); }
+            catch { continue; }
+            var isDirectory = Directory.Exists(fullPath);
+
+            // TMP and TEMP commonly point to the same folder. Do not count or delete
+            // a target twice when actions overlap or one root is nested inside another.
+            if (result.Targets.Any(t => IsSameOrDescendant(fullPath, t.Path))) continue;
+            if (isDirectory)
+                result.Targets.RemoveAll(t => IsSameOrDescendant(t.Path, fullPath));
+
+            var (size, files) = SizeOf(fullPath, cancellationToken);
             result.Targets.Add(new ScanTarget
             {
-                Path = path,
-                IsDirectory = Directory.Exists(path),
+                Path = fullPath,
+                IsDirectory = isDirectory,
                 Size = size,
                 Files = files,
             });
         }
+    }
+
+    private static bool IsSameOrDescendant(string path, string ancestor)
+    {
+        if (string.Equals(path, ancestor, StringComparison.OrdinalIgnoreCase)) return true;
+        var prefix = Path.EndsInDirectorySeparator(ancestor)
+            ? ancestor
+            : ancestor + Path.DirectorySeparatorChar;
+        return path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
     }
 
     private static IEnumerable<string> ExpandPattern(string pattern)

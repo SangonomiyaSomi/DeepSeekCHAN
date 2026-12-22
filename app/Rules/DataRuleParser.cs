@@ -17,6 +17,7 @@ public static class DataRuleParser
             {
                 Name = Strip(el.Attribute("Name")?.Value),
                 Level = ParseInt(el.Attribute("Level")?.Value, 2),
+                DefaultChecked = IsTrue(el.Attribute("Default")?.Value),
                 Description = Strip(el.Element("Description")?.Value),
                 Warning = Strip(el.Element("Warning")?.Value),
                 Group = Strip(el.Element("Group")?.Value) is { Length: > 0 } group ? group : "其他",

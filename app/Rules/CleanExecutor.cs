@@ -42,11 +42,20 @@ public static class CleanExecutor
             foreach (var action in result.CustomActions)
             {
                 log?.Report(result.Item.Name);
-                var code = await CustomActions.ExecuteAsync(action, log, cancellationToken);
+                var metrics = new CustomCleanMetrics();
+                var code = await CustomActions.ExecuteAsync(action, log, cancellationToken, metrics);
                 if (code != 0) report.Errors.Add($"{action.ProcName}: exit code {code}");
-                else
+                else report.Messages.Add(result.Item.Name);
+
+                if (metrics.HasReport)
                 {
-                    report.Messages.Add(result.Item.Name);
+                    // Actual successful work counts even when another target was in use and could not be removed.
+                    report.FreedBytes += metrics.SucceededBytes;
+                    report.DeletedFiles += metrics.SucceededItems;
+                }
+                else if (code == 0)
+                {
+                    // Legacy custom actions only have their scan estimate.
                     report.FreedBytes += result.CustomBytes;
                     report.DeletedFiles += result.CustomItems;
                 }
