@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-DeepSeekCHAN is a **Windows All-in-One Toolkit**: disk cleanup, registry cleanup, driver management, application management, Windows features / updates / power plans, deployment, imaging, a self-developed NTFS defragmentation engine and detailed hardware information — all in a single Fluent (WinUI 3) application with a custom Mica title bar.
+DeepSeekCHAN is a **Windows All-in-One Toolkit**: hardware information, disk cleanup, registry cleanup, driver management, application management, Windows features / updates / power plans, deployment, imaging — all in a single Fluent (WinUI 3) application with a custom Mica title bar.
 
 > Free for personal use. Commercial use is prohibited.
 
