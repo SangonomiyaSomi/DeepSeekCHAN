@@ -217,6 +217,7 @@ public static partial class ResidualScanner
         DiscoverShellExtensionRegistrations(plan, output, token);
         DiscoverNotifications(plan, output, token);
         DiscoverCompatibilityAssistant(plan, output, token);
+        DiscoverRegisteredAppxPackages(plan, output, token);
     }
 
     private static void AddRegistryKey(CandidateCollector output, ScanPlan plan, RegistryHive hive, RegistryView view,

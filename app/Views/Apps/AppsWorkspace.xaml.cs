@@ -484,6 +484,8 @@ public sealed partial class AppsWorkspace : UserControl
 
         SetBusy(true);
         var success = 0;
+        var succeeded = new HashSet<AppItem>();
+        string? failureStatus = null;
         try
         {
             for (var index = 0; index < items.Count; index++)
@@ -492,11 +494,17 @@ public sealed partial class AppsWorkspace : UserControl
                 StatusText.Text = string.Format(Loc.Get("L.Apps.WorkingApp"), item.Name, index + 1, items.Count);
                 var result = await AppsEngine.RunOperationAsync(item.Package, OperationType.Uninstall,
                     AppsSettings.Current.InteractiveInstall, AppsSettings.Current.RemoveDataOnUninstall);
-                if (result.Success) success++;
-                else StatusText.Text = string.Format(Loc.Get("L.Apps.OperationFailed"), result.Verdict);
+                if (result.Success) { success++; succeeded.Add(item); }
+                else
+                {
+                    failureStatus = string.Format(Loc.Get("L.Apps.OperationFailed"), result.Verdict);
+                    StatusText.Text = failureStatus;
+                }
             }
-            await ShowResiduesAsync(snapshots);
-            StatusText.Text = string.Format(Loc.Get("L.Apps.RemovedCount"), success, items.Count);
+            // 卸载失败的应用仍在使用；它的残留快照不能交给清理器，否则“清理残留”会变成破坏性强制卸载。
+            await ShowResiduesAsync(snapshots.Where(entry => succeeded.Contains(entry.App)).ToList());
+            if (failureStatus is not null) StatusText.Text = failureStatus;
+            else StatusText.Text = string.Format(Loc.Get("L.Apps.RemovedCount"), success, items.Count);
         }
         catch (Exception ex)
         {
@@ -593,32 +601,55 @@ public sealed partial class AppsWorkspace : UserControl
     private async Task ShowResiduesAsync(List<(AppItem App, ResidueSnapshot Snapshot)> snapshots)
     {
         if (snapshots.Count == 0) return;
-        var residue = new List<ResidueItem>();
-        foreach (var (_, snapshot) in snapshots) residue.AddRange(ResidualScanner.Scan(snapshot));
-        if (residue.Count == 0)
+        var active = snapshots;
+        var deferred = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var round = 0; round < 5; round++)
         {
-            StatusText.Text = Loc.Get("L.Apps.NoResidue");
-            return;
-        }
-        foreach (var item in residue)
-        {
-            // 文件夹与快捷方式算“文件类”残留，注册表键/值算“注册表类”。
-            var isFile = item.Kind == ResidueKind.Folder || item.Kind == ResidueKind.File;
-            item.IsSelected = isFile
-                ? AppsSettings.Current.SelectFileResidue
-                : AppsSettings.Current.SelectRegistryResidue;
-        }
+            var residue = new List<ResidueItem>();
+            foreach (var (_, snapshot) in active) residue.AddRange(ResidualScanner.ScanAfterUninstall(snapshot));
+            residue = residue.Where(item => !deferred.Contains(CleanupTarget(item))).ToList();
+            if (residue.Count == 0)
+            {
+                if (round == 0) StatusText.Text = Loc.Get("L.Apps.NoResidue");
+                return;
+            }
+            foreach (var item in residue)
+            {
+                // 文件夹与快捷方式算“文件类”残留，注册表键/值与卸载后仍保留的应用包注册算“注册项类”。
+                var isFile = item.Kind == ResidueKind.Folder || item.Kind == ResidueKind.File;
+                item.IsSelected = isFile
+                    ? AppsSettings.Current.SelectFileResidue
+                    : AppsSettings.Current.SelectRegistryResidue;
+            }
 
-        var dialog = new ResidueDialog(string.Join("、", snapshots.Select(entry => entry.App.Name)), residue)
-        {
-            XamlRoot = XamlRoot,
-        };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            var dialog = new ResidueDialog(string.Join("、", snapshots.Select(entry => entry.App.Name)), residue)
+            {
+                XamlRoot = XamlRoot,
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
 
-        // 只有真实删除、原本不存在、登记重启、失败、安全拒绝分别计数，不把“尝试过”当作已清理。
-        var removal = await ResidueRemovalEngine.RemoveAsync(dialog.Selected.ToList(), CancellationToken.None);
-        StatusText.Text = removal.Summary;
+            // 只有真实删除、原本不存在、登记重启、失败、安全拒绝分别计数，不把“尝试过”当作已清理。
+            var selected = dialog.Selected.ToList();
+            if (selected.Count == 0) return;
+            var removal = await ResidueRemovalEngine.RemoveAsync(selected, CancellationToken.None);
+            StatusText.Text = removal.Summary;
+            foreach (var attempt in removal.Attempts.Where(a => a.Outcome == RemovalOutcome.NeedsReboot))
+                deferred.Add(attempt.Target);
+
+            // 卸载器退出、文件解锁或首轮删除后会出现新痕迹：例如卸载后才写入的 Compatibility Assistant、
+            // 变空的快捷方式父目录、内容目录已删但注册仍在的 AppX。重新 Capture 同一应用再复检，
+            // 已登记待重启的对象不重复提交，避免不断产生重复的 MoveFileEx 记录。
+            active = active.Select(entry => (entry.App, ResidualScanner.Capture(entry.App))).ToList();
+        }
     }
+
+    private static string CleanupTarget(ResidueItem item) => item.Kind switch
+    {
+        ResidueKind.Folder => item.FolderPath,
+        ResidueKind.File => item.FilePath,
+        ResidueKind.AppxPackage => item.PackageFullName,
+        _ => item.SubKey,
+    };
 
     private async void ForceDelete_Click(object sender, RoutedEventArgs e)
     {

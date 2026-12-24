@@ -447,6 +447,7 @@
       "ResidueKindFile": "File",
       "ResidueKindRegistry": "Registry key",
       "ResidueKindValue": "Registry value",
+      "ResidueKindAppxPackage": "App package registration",
       "ResidueEvidenceHigh": "Strong evidence",
       "ResidueEvidenceReview": "Review recommended",
       "NoArpEntry": "The selected app has no registry uninstall entry.",

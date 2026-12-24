@@ -227,6 +227,8 @@ public static class AppsEngine
     private static AppItem ToItem(IPackage package, bool isUpdate)
     {
         var arp = ArpAppInfo.FromPackage(package);
+        if (arp is null && string.Equals(package.Manager?.Name, "WinGet", StringComparison.OrdinalIgnoreCase))
+            arp = ArpAppInfo.FindLocalMatch(package.Name ?? "", package.VersionString ?? "");
         return new AppItem
         {
             Package = package,
@@ -332,7 +334,19 @@ public static class AppsEngine
             StandardOutputEncoding = manager.OutputEncoding,
             StandardErrorEncoding = manager.OutputEncoding
         };
-        foreach (var arg in args) startInfo.ArgumentList.Add(arg);
+        // 某些厂商卸载器会先自我解压/提权到临时目录再启动真正的 GUI，初始进程立刻返回非零；
+        // 此时 winget 已成功找到并启动卸载器，真正完成与否要看该厂商卸载器何时退出以及 ARP 是否消失。
+        var uninstallArp = operation == OperationType.Uninstall
+            ? ArpAppInfo.FromPackage(package) ?? (string.Equals(manager.Name, "WinGet", StringComparison.OrdinalIgnoreCase)
+                ? ArpAppInfo.FindLocalMatch(package.Name ?? "", package.VersionString ?? "")
+                : null)
+            : null;
+        var uninstallerName = operation == OperationType.Uninstall ? UninstallerProcessName(uninstallArp) : "";
+        var priorUninstallerPids = uninstallerName.Length > 0 ? SnapshotProcessIds(uninstallerName) : new HashSet<int>();
+        // UniGetUI 的操作参数 helper 返回的是供拼整条命令行使用的片段，部分值带外层双引号。
+        // ArgumentList 会自行按 Windows 规则转义每个参数；若把外层引号当值内容传进去，
+        // winget 会把 "Baidu.BaiduNetdisk" 连同引号当成包 ID，从而找不到已安装程序。
+        foreach (var arg in args) startInfo.ArgumentList.Add(UnquoteManagerArgument(arg));
 
         try
         {
@@ -345,11 +359,22 @@ public static class AppsEngine
             var output = await stdoutTask + await stderrTask;
             var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             var verdict = manager.OperationHelper.GetResult(package, operation, lines, process.ExitCode, options);
-            return new AppOperationResult(
+            var result = new AppOperationResult(
                 verdict is OperationVeredict.Success or OperationVeredict.RestartRequired,
                 process.ExitCode,
                 output.Trim(),
                 verdict.ToString());
+            if (!result.Success && uninstallerName.Length > 0 && uninstallArp != null
+                && await WaitForDetachedUninstallerAsync(uninstallerName, priorUninstallerPids, cancellationToken)
+                && await WaitForArpRemovalAsync(uninstallArp, cancellationToken))
+            {
+                return new AppOperationResult(true, process.ExitCode,
+                    string.IsNullOrWhiteSpace(result.Output)
+                        ? "厂商卸载器已完成卸载，ARP 登记已消失。"
+                        : result.Output + Environment.NewLine + "厂商卸载器已完成卸载，ARP 登记已消失。",
+                    "Success");
+            }
+            return result;
         }
         catch (OperationCanceledException)
         {
@@ -359,6 +384,97 @@ public static class AppsEngine
         {
             return new AppOperationResult(false, -1, ex.Message, "Failure");
         }
+    }
+
+    private static string UninstallerProcessName(ArpAppInfo? arp)
+    {
+        if (arp is null) return "";
+        var raw = arp.UninstallString.Trim();
+        if (raw.Length == 0) return "";
+        var path = raw.Trim('"');
+        if (raw[0] == '"')
+        {
+            var end = raw.IndexOf('"', 1);
+            if (end > 1) path = raw[1..end];
+        }
+        else if (!File.Exists(path))
+        {
+            var exe = raw.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+            if (exe > 0) path = raw[..(exe + 4)];
+        }
+        try
+        {
+            var name = Path.GetFileNameWithoutExtension(path);
+            return name.Length >= 3 && !name.Equals("msiexec", StringComparison.OrdinalIgnoreCase) ? name : "";
+        }
+        catch { return ""; }
+    }
+
+    private static HashSet<int> SnapshotProcessIds(string processName)
+    {
+        var ids = new HashSet<int>();
+        try
+        {
+            foreach (var process in Process.GetProcessesByName(processName))
+            {
+                try { if (!process.HasExited) ids.Add(process.Id); }
+                finally { process.Dispose(); }
+            }
+        }
+        catch { }
+        return ids;
+    }
+
+    private static async Task<bool> WaitForDetachedUninstallerAsync(string processName, HashSet<int> priorPids,
+        CancellationToken cancellationToken)
+    {
+        var started = Environment.TickCount64;
+        var sawNewProcess = false;
+        var quietSince = started;
+        while (Environment.TickCount64 - started < (long)TimeSpan.FromMinutes(10).TotalMilliseconds)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var active = false;
+            try
+            {
+                foreach (var process in Process.GetProcessesByName(processName))
+                {
+                    try
+                    {
+                        if (!priorPids.Contains(process.Id) && !process.HasExited)
+                        {
+                            active = true;
+                            sawNewProcess = true;
+                        }
+                    }
+                    finally { process.Dispose(); }
+                }
+            }
+            catch { }
+            if (active) quietSince = Environment.TickCount64;
+            else if (sawNewProcess && Environment.TickCount64 - quietSince >= 1000) return true;
+            else if (!sawNewProcess && Environment.TickCount64 - started >= 8000) return false;
+            await Task.Delay(250, cancellationToken);
+        }
+        return false;
+    }
+
+    private static async Task<bool> WaitForArpRemovalAsync(ArpAppInfo arp, CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!arp.Exists()) return true;
+            await Task.Delay(200, cancellationToken);
+        }
+        return !arp.Exists();
+    }
+
+    private static string UnquoteManagerArgument(string argument)
+    {
+        if (argument.Length >= 2 && argument[0] == '"' && argument[^1] == '"')
+            return argument.Substring(1, argument.Length - 2).Replace("\\\"", "\"");
+        return argument;
     }
 
     public static async Task<AppOperationResult> InstallBackupAsync(AppBackupEntry entry, CancellationToken cancellationToken = default)

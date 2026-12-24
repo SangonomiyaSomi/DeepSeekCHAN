@@ -5,7 +5,7 @@ using Microsoft.Win32;
 
 namespace DeepSeekCHAN.Services.Apps;
 
-public enum ResidueKind { Folder, File, Registry, RegistryValue }
+public enum ResidueKind { Folder, File, Registry, RegistryValue, AppxPackage }
 
 /// <summary>残留对象来自哪条发现规则。删除器只按对象类型执行，不按来源猜测路径。</summary>
 public enum ResidueSource
@@ -25,6 +25,7 @@ public enum ResidueSource
     SharedVendorDirectory,
     ComServer,
     ShellExtension,
+    AppxPackage,
 }
 
 public enum ResidueConfidence { High, Medium }
@@ -41,6 +42,10 @@ public sealed class ResidueItem
     /// <summary>仅扫描器核实过的厂商专属目录可非空；删除 Common Files 内子项时作为范围批准凭据。</summary>
     public string OwnershipRoot { get; init; } = "";
     public string FilePath { get; init; } = "";
+    /// <summary>AppX 应用包的 PackageFullName；只有 <see cref="ResidueKind.AppxPackage"/> 使用。</summary>
+    public string PackageFullName { get; init; } = "";
+    /// <summary>卸载完成后仍保留的应用包注册；注销时允许其内容目录仍在（例如被锁文件尚待重启释放）。</summary>
+    public bool AppxRetainedAfterUninstall { get; init; }
     public RegistryHive Hive { get; init; }
     public RegistryView View { get; init; }
     public string SubKey { get; init; } = "";
@@ -59,6 +64,7 @@ public sealed class ResidueItem
         ResidueKind.Folder => Loc.Get("L.Apps.ResidueKindFolder"),
         ResidueKind.File => Loc.Get("L.Apps.ResidueKindFile"),
         ResidueKind.Registry => Loc.Get("L.Apps.ResidueKindRegistry"),
+        ResidueKind.AppxPackage => Loc.Get("L.Apps.ResidueKindAppxPackage"),
         _ => Loc.Get("L.Apps.ResidueKindValue"),
     };
 
@@ -178,13 +184,15 @@ public static partial class ResidualScanner
     }
 
     /// <summary>测试/诊断入口：只读扫描，不执行删除。</summary>
-    public static IReadOnlyList<ResidueItem> ProbeForTest(string name, string publisher, string installLocation, string? displayIcon)
+    public static IReadOnlyList<ResidueItem> ProbeForTest(string name, string publisher, string installLocation, string? displayIcon,
+        bool afterUninstall = false)
     {
         var exeNames = new List<string>();
         AddExecutableName(exeNames, displayIcon);
         var target = new ResidueTarget("probe", name, publisher, installLocation, exeNames,
             RegistryHive.LocalMachine, RegistryView.Registry64, "", "");
-        return Scan(CaptureCore(target, CancellationToken.None));
+        var snapshot = CaptureCore(target, CancellationToken.None);
+        return afterUninstall ? ScanAfterUninstall(snapshot) : Scan(snapshot);
     }
 
     /// <summary>抓取并立即复检，等价于 Capture 后 Scan。</summary>
@@ -231,6 +239,13 @@ public static partial class ResidualScanner
     public static IReadOnlyList<ResidueItem> Scan(ResidueSnapshot snapshot) => Scan(snapshot, CancellationToken.None);
 
     public static IReadOnlyList<ResidueItem> Scan(ResidueSnapshot snapshot, CancellationToken cancellationToken)
+        => Scan(snapshot, cancellationToken, appxAfterUninstall: false);
+
+    /// <summary>卸载已成功后复检：仍注册的同身份应用包即属于残留，无论其内容目录是否还在。</summary>
+    public static IReadOnlyList<ResidueItem> ScanAfterUninstall(ResidueSnapshot snapshot, CancellationToken cancellationToken = default)
+        => Scan(snapshot, cancellationToken, appxAfterUninstall: true);
+
+    private static IReadOnlyList<ResidueItem> Scan(ResidueSnapshot snapshot, CancellationToken cancellationToken, bool appxAfterUninstall)
     {
         var items = new List<ResidueItem>();
         if (snapshot.Candidates.Count > 0)
@@ -238,6 +253,14 @@ public static partial class ResidualScanner
             foreach (var candidate in snapshot.Candidates)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (candidate.Kind == ResidueKind.AppxPackage)
+                {
+                    // 捕获时仍注册的稀疏应用扩展可能是正常组件；只有复检确认外部内容目录已消失，
+                    // 且用户仍保留包注册时才转为残留对象。卸载后包注册残留因此也能被发现。
+                    var retained = RefreshAppxPackageCandidate(candidate, appxAfterUninstall);
+                    if (retained != null) items.Add(retained);
+                    continue;
+                }
                 if (StillExists(candidate)) items.Add(candidate);
             }
             return items;
@@ -292,6 +315,7 @@ public static partial class ResidualScanner
         ResidueKind.File => File.Exists(item.FilePath) && ResiduePolicy.IsSafeFile(item.FilePath),
         ResidueKind.Registry => RegistryExists(item.Hive, item.View, item.SubKey),
         ResidueKind.RegistryValue => RegistryValueExists(item.Hive, item.View, item.SubKey, item.ValueName),
+        ResidueKind.AppxPackage => IsStaleRegisteredAppxPackage(item.PackageFullName),
         _ => false,
     };
 
@@ -384,8 +408,8 @@ public static partial class ResidualScanner
     }
 
     /// <summary>
-    /// Geek 普通扫描器只枚举当前用户的若干 Shell 数据根：文档、Roaming、Local、ProgramData。
-    /// 不把 Program Files、LocalLow 或所有用户配置目录当名称搜索根；安装位置只按 ARP 记录精确验证。
+    /// 枚举当前用户的 Shell 数据根：文档、Roaming、Local、LocalLow 与 ProgramData。
+    /// 不把 Program Files 或所有用户配置目录当名称搜索根；安装位置只按 ARP 记录精确验证。
     /// </summary>
     private static void DiscoverDataFolders(ScanPlan plan, CandidateCollector output, CancellationToken token)
     {
@@ -529,7 +553,10 @@ public static partial class ResidualScanner
         }
     }
 
-    /// <summary>四个实际参与名称匹配的 Shell 数据根；ProgramData 为本次明确要求的补充项。</summary>
+    /// <summary>
+    /// 参与名称匹配的 Shell 数据根。LocalLow 也是低完整性进程实际写入的用户数据位置
+    /// （例如迅雷卸载后遗留的 LocalLow\Thunder Network）；根自身受 ResiduePolicy 保护。
+    /// </summary>
     internal static IReadOnlyList<string> GetDataRoots()
     {
         var roots = new List<string>();
@@ -543,6 +570,8 @@ public static partial class ResidualScanner
         Add(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
         Add(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
         Add(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrWhiteSpace(userProfile)) Add(Path.Combine(userProfile, "AppData", "LocalLow"));
         Add(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
         var drive = Path.GetPathRoot(Environment.SystemDirectory);
         if (!string.IsNullOrWhiteSpace(drive))
@@ -757,6 +786,8 @@ public static partial class ResidualScanner
             if (alias.All(c => c < 128))
             {
                 if (remainder[0] is >= 'A' and <= 'Z') return true;
+                // AppX 包名常用点号或连字符分隔组件，例如 BaiduNetdisk.DesktopSyncClient。
+                if (remainder[0] is '.' or '-' or '_' && remainder.Length > 1 && char.IsLetterOrDigit(remainder[1])) return true;
             }
             else return true;
         }
@@ -804,10 +835,10 @@ public static partial class ResidualScanner
         public ResidueItem Item(ResidueKind kind, string display, ResidueSource source,
             ResidueConfidence confidence, string reason, string folderPath = "", string filePath = "",
             RegistryHive hive = default, RegistryView view = default, string subKey = "", string valueName = "",
-            bool required = false, string ownershipRoot = "") => new()
+            bool required = false, string ownershipRoot = "", string packageFullName = "") => new()
         {
             Kind = kind, DisplayPath = display, FolderPath = folderPath, FilePath = filePath,
-            OwnershipRoot = ownershipRoot,
+            OwnershipRoot = ownershipRoot, PackageFullName = packageFullName,
             Hive = hive, View = view, SubKey = subKey, ValueName = valueName,
             Source = source, Confidence = confidence, Reason = reason,
             OwnerId = OwnerId, OwnerName = OwnerName, IsRequired = required,
@@ -825,6 +856,7 @@ public static partial class ResidualScanner
                 ResidueKind.Folder => "D|" + item.FolderPath,
                 ResidueKind.File => "F|" + item.FilePath,
                 ResidueKind.Registry => $"K|{(int)item.Hive}|{(int)item.View}|{item.SubKey}",
+                ResidueKind.AppxPackage => "A|" + item.PackageFullName,
                 _ => $"V|{(int)item.Hive}|{(int)item.View}|{item.SubKey}|{item.ValueName}",
             };
             if (!_items.TryGetValue(key, out var existing)) { _items[key] = item; return; }

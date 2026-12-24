@@ -2,10 +2,11 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security;
 using Microsoft.Win32;
+using Windows.Management.Deployment;
 
 namespace DeepSeekCHAN.Services.Apps;
 
-public enum RemovalAction { DeleteDirectory, DeleteFile, DeleteRegistryKey, DeleteRegistryValue }
+public enum RemovalAction { DeleteDirectory, DeleteFile, DeleteRegistryKey, DeleteRegistryValue, UnregisterAppxPackage }
 
 public enum RemovalOutcome
 {
@@ -32,7 +33,9 @@ public sealed class RemovalAttempt
         RemovalAction.DeleteDirectory => "删除目录",
         RemovalAction.DeleteFile => "删除文件",
         RemovalAction.DeleteRegistryKey => "删除注册表键",
-        _ => "删除注册表值",
+        RemovalAction.DeleteRegistryValue => "删除注册表值",
+        RemovalAction.UnregisterAppxPackage => "注销应用包注册",
+        _ => "未知清理动作",
     };
 }
 
@@ -58,8 +61,8 @@ public sealed class ResidueRemovalResult
     public bool HasPendingReboot => PendingReboot > 0;
 
     public string Summary => Cancelled
-        ? $"清理已取消：已删除 {Removed} 项，{Failed + SkippedUnsafe} 项失败或跳过。"
-        : $"已删除 {Removed} 项；原本不存在 {AlreadyAbsent} 项；" +
+        ? $"清理已取消：已清理 {Removed} 项，{Failed + SkippedUnsafe} 项失败或跳过。"
+        : $"已清理 {Removed} 项；原本不存在 {AlreadyAbsent} 项；" +
           $"待重启删除 {PendingReboot} 项；失败 {Failed} 项；安全策略跳过 {SkippedUnsafe} 项。";
 
     public IEnumerable<string> ToLogLines()
@@ -147,6 +150,7 @@ public static class ResidueRemovalEngine
                 ResidueKind.File when item.FilePath.Length > 0 => new RemovalStep(RemovalAction.DeleteFile, item.FilePath, item.Kind),
                 ResidueKind.Registry when item.SubKey.Length > 0 => new RemovalStep(RemovalAction.DeleteRegistryKey, item.SubKey, item.Kind, item.Hive, item.View),
                 ResidueKind.RegistryValue when item.SubKey.Length > 0 => new RemovalStep(RemovalAction.DeleteRegistryValue, item.SubKey, item.Kind, item.Hive, item.View, item.ValueName),
+                ResidueKind.AppxPackage when item.PackageFullName.Length > 0 => new RemovalStep(RemovalAction.UnregisterAppxPackage, item.PackageFullName, item.Kind),
                 _ => null,
             };
             if (step == null) continue;
@@ -165,6 +169,8 @@ public static class ResidueRemovalEngine
 
     private static string BuildSortKey(RemovalStep step, ResidueItem item)
     {
+        // 应用包先注销：让系统先撤销 PackagedCOM/外壳扩展登记，再处理其余文件与键。
+        if (step.Action == RemovalAction.UnregisterAppxPackage) return $"0|0appx|{item.PackageFullName}";
         if (step.Action == RemovalAction.DeleteRegistryValue) return $"0|{item.SubKey}";
         if (step.Action == RemovalAction.DeleteRegistryKey) return $"1|{9999 - item.SubKey.Count(c => c == '\\'):D4}|{item.SubKey}";
         var depth = step.Target.Count(c => c == '\\' || c == '/');
@@ -233,7 +239,10 @@ public static class ResidueRemovalEngine
                 RemovalAction.DeleteDirectory => RemoveDirectory(source, step),
                 RemovalAction.DeleteFile => RemoveFile(source, step),
                 RemovalAction.DeleteRegistryKey => RemoveRegistryKey(source, step),
-                _ => RemoveRegistryValue(source, step),
+                RemovalAction.DeleteRegistryValue => RemoveRegistryValue(source, step),
+                RemovalAction.UnregisterAppxPackage => RemoveAppxPackage(source, step),
+                _ => Attempt(step, string.IsNullOrWhiteSpace(source.DisplayPath) ? step.Target : source.DisplayPath,
+                    RemovalOutcome.SkippedUnsafe, "未知清理动作，未执行"),
             };
             result.Attempts.Add(attempt);
             if (token.IsCancellationRequested) result.Cancelled = true;
@@ -254,6 +263,8 @@ public static class ResidueRemovalEngine
                 lookup.TryAdd($"{(int)RemovalAction.DeleteRegistryKey}|{item.Hive}|{item.View}||{item.SubKey}", item);
             else if (item.Kind == ResidueKind.RegistryValue && item.SubKey.Length > 0)
                 lookup.TryAdd($"{(int)RemovalAction.DeleteRegistryValue}|{item.Hive}|{item.View}|{item.ValueName}|{item.SubKey}", item);
+            else if (item.Kind == ResidueKind.AppxPackage && item.PackageFullName.Length > 0)
+                lookup.TryAdd($"{(int)RemovalAction.UnregisterAppxPackage}|{item.Hive}|{item.View}||{item.PackageFullName}", item);
         }
         return lookup;
     }
@@ -385,6 +396,64 @@ public static class ResidueRemovalEngine
             }
         }
         return Attempt(step, display, RemovalOutcome.Failed, lastError.Length > 0 ? lastError : "注册表值删除失败");
+    }
+
+    /// <summary>
+    /// 注销当前用户仍保留、但外部内容目录已经消失的 AppX 包（典型是稀疏应用扩展）。
+    /// 只调用部署服务的 RemovePackageAsync，让系统自行撤销 PackagedCOM、ClassIndex、AppModel 状态与缓存；
+    /// 不直接删除 StateRepository 等系统数据库键。若期间外部目录恢复或包注册已不存在，则分别保留或报告已不存在。
+    /// </summary>
+    private static RemovalAttempt RemoveAppxPackage(ResidueItem item, RemovalStep step)
+    {
+        var display = string.IsNullOrWhiteSpace(item.DisplayPath) ? step.Target : item.DisplayPath;
+        var before = ResidualScanner.InspectCurrentUserAppxRegistration(item.PackageFullName, out var registration);
+        if (before == AppxRegistrationState.Absent)
+            return Attempt(step, display, RemovalOutcome.AlreadyAbsent, "复检时当前用户已无该应用包注册");
+        if (registration == null || (before != AppxRegistrationState.Stale && !(before == AppxRegistrationState.NotStale && item.AppxRetainedAfterUninstall)))
+            return Attempt(step, display, RemovalOutcome.SkippedUnsafe, "复检显示外部内容目录仍然存在或不再是外部位置包，保留该应用包注册");
+
+        var lastError = "";
+        for (var attempt = 0; attempt < MaxTransientAttempts; attempt++)
+        {
+            try
+            {
+                var manager = new PackageManager();
+                var operation = manager.RemovePackageAsync(item.PackageFullName);
+                var deployment = operation.GetResults();
+                if (deployment is not null && deployment.ExtendedErrorCode is not null)
+                    lastError = DescribeDeploymentFailure(deployment);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                lastError = ex.Message;
+            }
+
+            // RemovePackageAsync 完成后，部署服务对当前用户 AppModel 注册键的回收可能稍有滞后；
+            // 百度网盘同步扩展实测会先进入 DeploymentInProgress/Servicing，文件被外壳加载时
+            // 状态回收可超过 15 秒。不能因为立刻读到旧键就误报失败；每次调用等待至多 30 秒，
+            // 仍由外层最多重试 3 次，超时后如实报告失败而不直接改系统状态数据库。
+            var deadline = Environment.TickCount64 + 30000;
+            while (true)
+            {
+                var after = ResidualScanner.InspectCurrentUserAppxRegistration(item.PackageFullName, out _);
+                if (after == AppxRegistrationState.Absent)
+                    return Attempt(step, display, RemovalOutcome.Removed,
+                        "应用包已注销，当前用户不再注册该扩展；PackagedCOM、状态缓存由 Windows 部署服务回收");
+                if (after == AppxRegistrationState.NotStale && !item.AppxRetainedAfterUninstall)
+                    return Attempt(step, display, RemovalOutcome.SkippedUnsafe, "注销后复检发现应用包已不再处于外部目录缺失的残留状态，停止处理");
+                if (Environment.TickCount64 >= deadline) break;
+                Thread.Sleep(150);
+            }
+        }
+        return Attempt(step, display, RemovalOutcome.Failed,
+            "Windows 部署服务未能注销该应用包" + (lastError.Length > 0 ? "：" + lastError : "（包注册仍存在，未直接改系统状态数据库）"));
+    }
+
+    private static string DescribeDeploymentFailure(DeploymentResult deployment)
+    {
+        var error = deployment.ExtendedErrorCode;
+        var text = string.IsNullOrWhiteSpace(deployment.ErrorText) ? "" : " " + deployment.ErrorText.Trim();
+        return error is null ? text.Trim() : $"0x{error.HResult:X8}{text}";
     }
 
     private static void ClearReadOnlyAttributes(string root)

@@ -447,6 +447,7 @@
       "ResidueKindFile": "文件",
       "ResidueKindRegistry": "注册表键",
       "ResidueKindValue": "注册表值",
+      "ResidueKindAppxPackage": "应用包注册",
       "ResidueEvidenceHigh": "依据明确",
       "ResidueEvidenceReview": "建议核对",
       "NoArpEntry": "所选应用没有注册表卸载项。",

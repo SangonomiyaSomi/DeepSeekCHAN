@@ -55,4 +55,56 @@ public sealed record ArpAppInfo(
             key.GetValue("DisplayIcon") as string ?? "",
             key.GetValue("URLInfoAbout") as string ?? "");
     }
+
+    /// <summary>
+    /// WinGet 的已安装目录有时来自自身的合并源，只为常规 ARP 程序填充 InstalledEntry。
+    /// 这类条目仍有真实的卸载注册项，按显示名与已安装版本在四组 ARP 视图中做唯一匹配，
+    /// 以便后续捕获安装目录和卸载信息；缺少版本或有多个同名项时宁可不绑定，避免清理错应用。
+    /// </summary>
+    public static ArpAppInfo? FindLocalMatch(string displayName, string displayVersion)
+    {
+        var wantedName = displayName.Trim();
+        if (wantedName.Length == 0) return null;
+        var wantedVersion = displayVersion.Trim();
+        var matches = new Dictionary<string, ArpAppInfo>(StringComparer.OrdinalIgnoreCase);
+        foreach (var hive in new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser })
+        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+        {
+            try
+            {
+                using var baseKey = RegistryKey.OpenBaseKey(hive, view);
+                using var root = baseKey.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
+                if (root is null) continue;
+                foreach (var subName in root.GetSubKeyNames())
+                {
+                    try
+                    {
+                        using var key = root.OpenSubKey(subName);
+                        if (key is null) continue;
+                        var name = (key.GetValue("DisplayName") as string)?.Trim() ?? "";
+                        if (!string.Equals(name, wantedName, StringComparison.OrdinalIgnoreCase)) continue;
+                        var version = (key.GetValue("DisplayVersion") as string)?.Trim() ?? "";
+                        if (wantedVersion.Length > 0 && !string.Equals(version, wantedVersion, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (key.GetValue("SystemComponent") is int systemComponent && systemComponent == 1) continue;
+                        var arp = new ArpAppInfo(
+                            hive,
+                            view,
+                            subName,
+                            name,
+                            version,
+                            key.GetValue("Publisher") as string ?? "",
+                            key.GetValue("InstallLocation") as string ?? "",
+                            key.GetValue("UninstallString") as string ?? "",
+                            key.GetValue("QuietUninstallString") as string ?? "",
+                            key.GetValue("DisplayIcon") as string ?? "",
+                            key.GetValue("URLInfoAbout") as string ?? "");
+                        matches.TryAdd(arp.HiveName + "|" + subName, arp);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+        return matches.Count == 1 ? matches.Values.First() : null;
+    }
 }
